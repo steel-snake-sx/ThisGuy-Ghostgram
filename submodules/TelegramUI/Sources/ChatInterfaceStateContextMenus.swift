@@ -2557,7 +2557,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         }
         
         // GHOST: features add and filter message menu items (GGMessageMenuHooks)
-        if !GGMessageMenuHooks.isEmpty { actions = GGMessageMenuHooks.apply(actions, context: GGMessageMenuContext(context: context, chatLocation: chatPresentationInterfaceState.chatLocation, messages: messages, presentationData: context.sharedContext.currentPresentationData.with { $0 }, isCopyProtectionEnabled: chatPresentationInterfaceState.copyProtectionEnabled)) } // GHOST: + the chat's copy protection
+        if !GGMessageMenuHooks.isEmpty { actions = GGMessageMenuHooks.apply(actions, context: GGMessageMenuContext(context: context, chatLocation: chatPresentationInterfaceState.chatLocation, messages: messages, presentationData: context.sharedContext.currentPresentationData.with { $0 }, isCopyProtectionEnabled: chatPresentationInterfaceState.copyProtectionEnabled, selectMessages: { ids in interfaceInteraction.beginMessageSelection(ids, { _ in }) })) } // GHOST: + the chat's copy protection + selectFromAuthor
         return ContextController.Items(content: .list(actions), tip: nil)
     }
 }

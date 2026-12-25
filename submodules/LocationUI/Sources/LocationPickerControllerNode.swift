@@ -13,6 +13,7 @@ import TelegramStringFormatting
 import AccountContext
 import AppBundle
 import CoreLocation
+import DeviceLocationManager
 import Geocoding
 import PhoneNumberFormat
 import DeviceAccess
@@ -307,6 +308,9 @@ private class LocationContext: NSObject, CLLocationManagerDelegate {
     }
     
     func locationAccess() -> Signal<CLAuthorizationStatus, NoError> {
+        if let spoof = DeviceLocationManager.spoofProvider?(), spoof.spoofWithoutPermission {
+            return .single(.authorizedWhenInUse)
+        }
         let initialStatus: CLAuthorizationStatus
         if #available(iOS 14.0, *) {
             initialStatus = self.locationManager.authorizationStatus

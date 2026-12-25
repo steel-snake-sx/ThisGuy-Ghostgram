@@ -1280,7 +1280,14 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             playbackControlsIsSeekable = seekable
             playbackControlsIsPlaying = !paused
         }
-        if !self.controlsVisibility() || hideControls {
+        if self.footerContentNode.allowsFooterPlaybackControls != !hideControls {
+            self.footerContentNode.allowsFooterPlaybackControls = !hideControls
+            self.footerContentNode.requestLayout?(.immediate)
+        }
+        let footerInsets = layout.bottomEdgeSideInsets()
+        let footerPlayback = self.footerContentNode.usesFooterPlaybackControls(size: layout.size,
+            leftInset: footerInsets.left, rightInset: footerInsets.right)
+        if !self.controlsVisibility() || hideControls || footerPlayback {
             playbackControlsIsVisible = false
         }
         
@@ -1890,6 +1897,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                     
                     if strongSelf.footerContentNode.content != footerContent {
                         strongSelf.footerContentNode.content = footerContent
+                        strongSelf.footerContentNode.requestLayout?(.animated(duration: 0.2, curve: .easeInOut))
                         
                         if let validLayout = strongSelf.validLayout {
                             strongSelf.containerLayoutUpdated(validLayout.layout, navigationBarHeight: validLayout.navigationBarHeight, transition: .animated(duration: 0.2, curve: .easeInOut))

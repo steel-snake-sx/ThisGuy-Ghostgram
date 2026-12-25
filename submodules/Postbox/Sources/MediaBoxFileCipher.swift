@@ -328,7 +328,7 @@ public final class MediaBoxEncryption {
     private var wasConfigured: Bool = false
     private var reportedUnverifiableFile: Bool = false
     
-    static let scratchFileSuffixes: [String] = [".mbtmp", ".mbcopy", ".mbrotate"]
+    static let scratchFileSuffixes: [String] = [".mbtmp", ".mbcopy", ".mbrotate", ".mbplain"]
     static let configuredMarkerName = ".encryption-configured"
     
     private let configuredMarkerPath: String?
@@ -416,6 +416,20 @@ public final class MediaBoxEncryption {
             self.lock.unlock()
         }
         return self.wasConfigured
+    }
+
+    public func deactivate() {
+        self.lock.lock()
+        self.keyProviderValue = nil
+        self.keyProviderGeneration += 1
+        self.cachedCipher = nil
+        self.encryptsWritesValue = false
+        self.wasConfigured = false
+        let path = self.configuredMarkerPath
+        self.lock.unlock()
+        if let path = path {
+            _ = unlink(path)
+        }
     }
     
     func reportUnverifiableFile(_ path: String) {
@@ -590,6 +604,9 @@ public final class MediaBoxEncryption {
             offset += Int64(count)
         }
         free(buffer)
+        if success && fsync(destination) != 0 {
+            success = false
+        }
         close(destination)
         if !success {
             unlink(destinationPath)

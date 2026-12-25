@@ -69,6 +69,9 @@ public enum GGNetworkHooks {
     /// (MTProto, calls, GGNetwork, the UI) sees the same answer. Must be a cheap snapshot read.
     public static let useProxy = GGHookPoint<(ProxyServerSettings) -> Bool?>("network.useProxy")
 
+    /// Policy: `true` = resolve proxy hostnames using the system DNS resolver instead of DoH.
+    public static let useSystemDnsForProxy = GGHookPoint<() -> Bool>("network.useSystemDnsForProxy")
+
     /// Features call this when an answer of `useProxy` may have changed (VPN went up / down):
     /// accounts re-read the proxy settings.
     public static func proxyPolicyDidChange() {
@@ -83,8 +86,9 @@ private let ggProxyPolicyRevisionPromise = ValuePromise<Int>(0, ignoreRepeated: 
 // MARK: - Call-site helpers (TelegramCore internal)
 
 func ggApplyInitConnectionParameters(_ environment: MTApiEnvironment, accountId: AccountRecordId, supplementary: Bool, testingEnvironment: Bool) -> MTApiEnvironment {
+    let useSystemDns = GGNetworkHooks.useSystemDnsForProxy.handlers.contains(where: { $0() })
     if GGNetworkHooks.initConnection.isEmpty {
-        return environment
+        return useSystemDns != environment.useSystemDnsForProxy ? environment.withUpdatedUseSystemDns(forProxy: useSystemDns) : environment
     }
     let current = GGInitConnectionParameters(deviceModel: environment.deviceModel, appVersion: environment.appVersion, langPack: environment.langPack, langPackCode: environment.langPackCode, systemVersion: environment.systemVersion, systemLangCode: environment.systemLangCode)
     var updated = current
@@ -92,36 +96,48 @@ func ggApplyInitConnectionParameters(_ environment: MTApiEnvironment, accountId:
     for handler in GGNetworkHooks.initConnection.handlers {
         handler(&updated, context)
     }
-    if updated == current {
-        return environment
-    }
     var result = environment
-    if updated.deviceModel != current.deviceModel {
-        // The device model is fixed at init: rebuild the environment, copying every field the
-        // way MTApiEnvironment's own `withUpdated…` methods do.
-        let rebuilt = MTApiEnvironment(deviceModelName: updated.deviceModel)
-        rebuilt.apiId = environment.apiId
-        rebuilt.appVersion = environment.appVersion
-        rebuilt.layer = environment.layer
-        rebuilt.langPack = environment.langPack
-        rebuilt.disableUpdates = environment.disableUpdates
-        rebuilt.tcpPayloadPrefix = environment.tcpPayloadPrefix
-        rebuilt.datacenterAddressOverrides = environment.datacenterAddressOverrides
-        rebuilt.accessHostOverride = environment.accessHostOverride
-        result = rebuilt
-            .withUpdatedLangPackCode(environment.langPackCode)
-            .withUpdatedSocksProxySettings(environment.socksProxySettings)
-            .withUpdatedNetworkSettings(environment.networkSettings)
-            .withUpdatedSystemCode(environment.systemCode)
+    if updated != current {
+        if updated.deviceModel != current.deviceModel {
+            // The device model is fixed at init: rebuild the environment, copying every field the
+            // way MTApiEnvironment's own `withUpdated…` methods do.
+            let rebuilt = MTApiEnvironment(deviceModelName: updated.deviceModel)
+            rebuilt.apiId = environment.apiId
+            rebuilt.appVersion = environment.appVersion
+            rebuilt.layer = environment.layer
+            rebuilt.langPack = environment.langPack
+            rebuilt.disableUpdates = environment.disableUpdates
+            rebuilt.useSystemDnsForProxy = environment.useSystemDnsForProxy
+            rebuilt.tcpPayloadPrefix = environment.tcpPayloadPrefix
+            rebuilt.datacenterAddressOverrides = environment.datacenterAddressOverrides
+            rebuilt.accessHostOverride = environment.accessHostOverride
+            result = rebuilt
+                .withUpdatedLangPackCode(environment.langPackCode)
+                .withUpdatedSocksProxySettings(environment.socksProxySettings)
+                .withUpdatedNetworkSettings(environment.networkSettings)
+                .withUpdatedSystemCode(environment.systemCode)
+                .withUpdatedSystemVersion(environment.systemVersion)
+                .withUpdatedSystemLangCode(environment.systemLangCode)
+        }
+        if let appVersion = updated.appVersion, appVersion != current.appVersion {
+            result.appVersion = appVersion
+        }
+        if let langPack = updated.langPack, langPack != current.langPack {
+            result.langPack = langPack
+        }
+        if let systemVersion = updated.systemVersion, systemVersion != current.systemVersion {
+            result = result.withUpdatedSystemVersion(systemVersion)
+        }
+        if let systemLangCode = updated.systemLangCode, systemLangCode != current.systemLangCode {
+            result = result.withUpdatedSystemLangCode(systemLangCode)
+        }
+        // Copying through withUpdatedLangPackCode recomputes apiInitializationHash after the setters.
+        result = result.withUpdatedLangPackCode(updated.langPackCode ?? result.langPackCode)
     }
-    if let appVersion = updated.appVersion, appVersion != current.appVersion {
-        result.appVersion = appVersion
+    if useSystemDns != result.useSystemDnsForProxy {
+        result = result.withUpdatedUseSystemDns(forProxy: useSystemDns)
     }
-    if let langPack = updated.langPack, langPack != current.langPack {
-        result.langPack = langPack
-    }
-    // Copying through withUpdatedLangPackCode recomputes apiInitializationHash after the setters.
-    return result.withUpdatedLangPackCode(updated.langPackCode ?? result.langPackCode)
+    return result
 }
 
 func ggUploadParameters(useLargerParts: Bool, increaseParallelParts: Bool, hintFileSize: Int64?, encrypt: Bool) -> (Bool, Bool) {

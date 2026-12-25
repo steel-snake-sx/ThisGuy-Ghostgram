@@ -45,7 +45,6 @@ import BundleIconComponent
 import MarqueeComponent
 import EdgeEffect
 import GGHooks // GHOST: peer info points
-import GGNickBadgeSlot // GHOST: a tap on the nick badge
 import PeerInfoData
 
 final class PeerInfoHeaderRegularContentNode: SparseNode {
@@ -382,6 +381,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         
         self.editingEdgeEffectView = EdgeEffectView()
         self.editingEdgeEffectView.isUserInteractionEnabled = false
+        self.editingEdgeEffectView.alpha = 0.0
         
         self.animationCache = context.animationCache
         self.animationRenderer = context.animationRenderer
@@ -840,15 +840,19 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             navigationTransition = animateHeader ? .animated(duration: 0.2, curve: .easeInOut) : .immediate
         }
         
-        let editingEdgeEffectHeight: CGFloat = 40.0
-        let editingEdgeEffectFrame = CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: width, height: navigationHeight + 10.0))
-        transition.updateFrame(view: self.editingEdgeEffectView, frame: editingEdgeEffectFrame)
-        self.editingEdgeEffectView.update(content: presentationData.theme.list.blocksBackgroundColor, blur: true, rect: editingEdgeEffectFrame, edge: .top, edgeSize: editingEdgeEffectHeight, transition: ComponentTransition(transition))
         let editingBackgroundAlpha: CGFloat
         if state.isEditing {
             editingBackgroundAlpha = max(0.0, min(1.0, contentOffset / 20.0))
         } else {
             editingBackgroundAlpha = 0.0
+        }
+        // Opening a profile must not allocate and update a blur that only
+        // becomes visible when the editing form scrolls under the header.
+        if editingBackgroundAlpha > 0.0 {
+            let frame = CGRect(x: 0.0, y: 0.0, width: width, height: navigationHeight + 10.0)
+            let effectTransition = self.editingEdgeEffectView.bounds.isEmpty ? .immediate : transition
+            effectTransition.updateFrame(view: self.editingEdgeEffectView, frame: frame)
+            self.editingEdgeEffectView.update(content: presentationData.theme.list.blocksBackgroundColor, blur: true, rect: frame, edge: .top, edgeSize: 40.0, transition: ComponentTransition(effectTransition))
         }
         ComponentTransition(transition).setAlpha(view: self.editingEdgeEffectView, alpha: editingBackgroundAlpha)
         
@@ -1792,8 +1796,6 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 nextExpandedIconX += 4.0 + titleExpandedVerifiedIconSize.width
             }
         }
-        // GHOST: room for a feature's mark after the name keeps the name centered (GGPeerInfoHooks.titleTrailingInset)
-        titleHorizontalOffset -= GGPeerInfoHooks.resolvedTitleTrailingInset(context: self.context, peer: peer, isSettings: self.isSettings, titleHeight: titleSize.height) * 0.5
         
         var titleFrame: CGRect
         var subtitleFrame: CGRect
@@ -2885,8 +2887,6 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             self.updateAvatarMask(transition: .immediate)
         }
         
-        // GHOST: header decorations — badge, GIF background, avatar shape (GGPeerInfoHooks.headerDidLayout)
-        GGPeerInfoHooks.notifyHeaderDidLayout(GGPeerInfoHeader(context: self.context, peer: peer, isSettings: self.isSettings, node: self, width: width, height: resolvedHeight, transition: transition, backgroundContainerView: self.backgroundBannerView, titleStateViews: [TitleNodeStateRegular, TitleNodeStateExpanded].compactMap { self.titleNode.stateNode(forKey: $0)?.view })) // GHOST: no rating view any more — a hidden rating badge is left out above (GGPeerInfoHooks.hidesItem)
         return resolvedHeight
     }
     
@@ -2948,12 +2948,6 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             if let result = customNavigationContentNode.view.hitTest(self.view.convert(point, to: customNavigationContentNode.view), with: event) {
                 return result
             }
-        }
-        
-        // GHOST: the nick badge after the name. The name lives in a zero-size container, so UIKit never
-        // reaches the badge on its own and a tap on it showed nothing (GGNickBadgeSlot)
-        if !(self.state?.isEditing ?? false), let ggBadgeView = GGNickBadgeSlot.tappableBadgeView(at: point, in: self.view) {
-            return ggBadgeView
         }
         
         let setByFrame = self.avatarListNode.listContainerNode.setByYouNode.view.convert(self.avatarListNode.listContainerNode.setByYouNode.bounds, to: self.view).insetBy(dx: -44.0, dy: 0.0)

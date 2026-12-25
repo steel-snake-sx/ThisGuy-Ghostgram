@@ -23,6 +23,8 @@
   "vless.menu.hwid": "إرسال معرّف التثبيت",
   "vless.menu.hwidInfo": "معرّف عشوائي للوحات الإدارة التي تحدّ عدد الأجهزة. غير مرتبط بالجهاز",
   "vless.menu.keywords": "vpn، بروكسي، vless، reality، اشتراك، خادم",
+  "vless.menu.localDns": "DNS النظام للبروكسي",
+  "vless.menu.localDnsInfo": "تحليل عنوان البروكسي عبر DNS النظام بدلًا من DoH (بعد إعادة التشغيل)",
   "vless.menu.noServer": "غير مختار",
   "vless.menu.servers": "الخوادم والاشتراكات",
   "vless.menu.serversInfo": "اختيار الخادم، زمن الاستجابة، تحديث الاشتراكات",

@@ -2,8 +2,6 @@ load("@rules_cc//cc:objc_library.bzl", "objc_library")
 
 load(
     "@build_configuration//:variables.bzl",
-    "telegram_api_id",
-    "telegram_api_hash",
     "telegram_is_internal_build",
     "telegram_is_appstore_build",
     "telegram_appstore_id",
@@ -21,8 +19,6 @@ objc_library(
     ]),
     copts = [
         "-Werror",
-        "-DAPP_CONFIG_API_ID={}".format(telegram_api_id),
-        "-DAPP_CONFIG_API_HASH=\\\"{}\\\"".format(telegram_api_hash),
         "-DAPP_CONFIG_IS_INTERNAL_BUILD={}".format(telegram_is_internal_build),
         "-DAPP_CONFIG_IS_APPSTORE_BUILD={}".format(telegram_is_appstore_build),
         "-DAPP_CONFIG_APPSTORE_ID={}".format(telegram_appstore_id),

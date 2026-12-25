@@ -88,6 +88,31 @@ final class AccountDirectoryCleanupTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: authPath))
     }
 
+    func testFreshPrivateStorageCreatesAtomicStateWithoutDatabaseRecovery() throws {
+        let path = self.rootPath + "/private-accounts-metadata"
+        let statePath = path + "/atomic-state"
+        XCTAssertFalse(FileManager.default.fileExists(atPath: statePath))
+
+        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: path, isTemporary: false, isReadOnly: false, useCaches: false, removeDatabaseOnError: false, accessChallenge: AccountManagerAccessChallenge(prepare: { _ in
+        }, resolve: { current, _ in
+            return current
+        }, finishInitialization: {
+        }))
+        defer {
+            for storageBox in [manager.mediaBox.storageBox, manager.mediaBox.cacheStorageBox] {
+                let _ = self.sync(storageBox.totalSize() |> take(1))
+            }
+            let _ = self.sync(manager.transaction { _ -> Void in
+            })
+        }
+
+        let records = self.sync(manager.accountRecords() |> take(1))
+        XCTAssertTrue(records.records.isEmpty)
+        XCTAssertNil(records.currentAuthAccount)
+        let state = try Data(contentsOf: URL(fileURLWithPath: statePath))
+        XCTAssertFalse(state.isEmpty)
+    }
+
     func testKeepsDirectoryOfARecord() {
         let id = self.sync(self.accountManager.transaction { transaction -> AccountRecordId in
             return transaction.createRecord([])

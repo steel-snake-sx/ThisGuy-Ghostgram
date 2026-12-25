@@ -22,11 +22,15 @@ enum GGVlessPing {
             let connection = NWConnection(host: NWEndpoint.Host(host), port: endpointPort, using: parameters)
             let started = CFAbsoluteTimeGetCurrent()
             var finished = false
+            var timeoutWork: DispatchWorkItem?
             let finish: (Int?) -> Void = { value in
                 if finished {
                     return
                 }
                 finished = true
+                timeoutWork?.cancel()
+                timeoutWork = nil
+                connection.stateUpdateHandler = nil
                 connection.cancel()
                 subscriber.putNext(value)
                 subscriber.putCompletion()
@@ -43,14 +47,17 @@ enum GGVlessPing {
                     break
                 }
             }
+            let deadline = DispatchWorkItem { finish(nil) }
+            timeoutWork = deadline
+            queue.asyncAfter(deadline: .now() + timeout, execute: deadline)
             connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + timeout) {
-                finish(nil)
-            }
             return ActionDisposable {
                 queue.async {
                     if !finished {
                         finished = true
+                        timeoutWork?.cancel()
+                        timeoutWork = nil
+                        connection.stateUpdateHandler = nil
                         connection.cancel()
                     }
                 }
@@ -75,11 +82,15 @@ enum GGVlessTunnelProbe {
             let queue = DispatchQueue(label: "org.ghostgram.vless.probe")
             let connection = NWConnection(host: "127.0.0.1", port: localPort, using: .tcp)
             var finished = false
+            var timeoutWork: DispatchWorkItem?
             let finish: (Bool) -> Void = { value in
                 if finished {
                     return
                 }
                 finished = true
+                timeoutWork?.cancel()
+                timeoutWork = nil
+                connection.stateUpdateHandler = nil
                 connection.cancel()
                 subscriber.putNext(value)
                 subscriber.putCompletion()
@@ -131,14 +142,17 @@ enum GGVlessTunnelProbe {
                     break
                 }
             }
+            let deadline = DispatchWorkItem { finish(false) }
+            timeoutWork = deadline
+            queue.asyncAfter(deadline: .now() + timeout, execute: deadline)
             connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + timeout) {
-                finish(false)
-            }
             return ActionDisposable {
                 queue.async {
                     if !finished {
                         finished = true
+                        timeoutWork?.cancel()
+                        timeoutWork = nil
+                        connection.stateUpdateHandler = nil
                         connection.cancel()
                     }
                 }

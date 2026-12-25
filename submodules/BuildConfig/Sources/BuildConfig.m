@@ -3,7 +3,157 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
+
+static NSString *const kThisGuyPrivateApiFileName = @".thisguy-telegram-api-v1.json";
+static NSString *const kThisGuySharedApiIdFileName = @".thisguy-api-id-v1.json";
+
+static BOOL thisGuyIsValidApiId(int64_t value) {
+    return value >= 1 && value <= INT32_MAX;
+}
+
+static NSString * _Nullable thisGuyNormalizedApiHash(NSString * _Nullable value) {
+    if (![value isKindOfClass:[NSString class]]) {
+        return nil;
+    }
+    NSString *trimmed = [[value stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    if (trimmed.length != 32 || [trimmed isEqualToString:[@"" stringByPaddingToLength:32 withString:@"0" startingAtIndex:0]]) {
+        return nil;
+    }
+    for (NSUInteger i = 0; i < 32; i++) {
+        unichar c = [trimmed characterAtIndex:i];
+        BOOL hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+        if (!hex) {
+            return nil;
+        }
+    }
+    return trimmed;
+}
+
+static NSData * _Nullable thisGuyReadRegularFileNoFollow(NSString * _Nonnull path, size_t maxBytes) {
+    int fd = open([path fileSystemRepresentation], O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) {
+        return nil;
+    }
+    struct stat info;
+    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_nlink != 1 || info.st_size <= 0 || (size_t)info.st_size > maxBytes) {
+        close(fd);
+        return nil;
+    }
+    NSMutableData *data = [NSMutableData dataWithLength:(NSUInteger)info.st_size];
+    size_t offset = 0;
+    uint8_t *bytes = (uint8_t *)data.mutableBytes;
+    while (offset < (size_t)info.st_size) {
+        ssize_t count = read(fd, bytes + offset, (size_t)info.st_size - offset);
+        if (count <= 0) {
+            close(fd);
+            return nil;
+        }
+        offset += (size_t)count;
+    }
+    close(fd);
+    return data;
+}
+
+static NSString * _Nullable thisGuyPrivateApiFilePath(void) {
+    NSArray<NSURL *> *urls = [[NSFileManager defaultManager] URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask];
+    NSURL *dir = urls.firstObject;
+    if (dir == nil) {
+        return nil;
+    }
+    return [[dir URLByAppendingPathComponent:kThisGuyPrivateApiFileName] path];
+}
+
+static NSDictionary * _Nullable thisGuyLoadPrivateApiCredentials(NSString * _Nonnull baseAppBundleId) {
+    NSString *currentBundleId = [[NSBundle mainBundle] bundleIdentifier];
+    if (currentBundleId == nil || ![currentBundleId isEqualToString:baseAppBundleId]) {
+        return nil;
+    }
+    NSString *path = thisGuyPrivateApiFilePath();
+    if (path == nil) {
+        return nil;
+    }
+    NSData *data = thisGuyReadRegularFileNoFollow(path, 1024);
+    if (data == nil) {
+        return nil;
+    }
+    id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![parsed isKindOfClass:[NSDictionary class]]) {
+        return nil;
+    }
+    NSDictionary *dict = (NSDictionary *)parsed;
+    NSNumber *version = dict[@"version"];
+    NSNumber *apiIdNumber = dict[@"apiId"];
+    NSString *apiHash = thisGuyNormalizedApiHash(dict[@"apiHash"]);
+    if (![version isKindOfClass:[NSNumber class]] || version.intValue != 1 || ![apiIdNumber isKindOfClass:[NSNumber class]] || !thisGuyIsValidApiId(apiIdNumber.longLongValue) || apiHash == nil) {
+        return nil;
+    }
+    return @{
+        @"apiId": @((int32_t)apiIdNumber.intValue),
+        @"apiHash": apiHash
+    };
+}
+
+static NSNumber * _Nullable thisGuyLoadSharedApiId(NSString * _Nonnull containerPath) {
+    if (containerPath.length == 0) {
+        return nil;
+    }
+    NSString *path = [containerPath stringByAppendingPathComponent:kThisGuySharedApiIdFileName];
+    NSData *data = thisGuyReadRegularFileNoFollow(path, 256);
+    if (data == nil) {
+        return nil;
+    }
+    id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![parsed isKindOfClass:[NSDictionary class]]) {
+        return nil;
+    }
+    NSDictionary *dict = (NSDictionary *)parsed;
+    NSNumber *version = dict[@"version"];
+    NSNumber *apiIdNumber = dict[@"apiId"];
+    if (![version isKindOfClass:[NSNumber class]] || version.intValue != 1 || ![apiIdNumber isKindOfClass:[NSNumber class]] || !thisGuyIsValidApiId(apiIdNumber.longLongValue)) {
+        return nil;
+    }
+    return @((int32_t)apiIdNumber.intValue);
+}
+
+static void thisGuyWriteProtectedJson(NSData * _Nonnull data, NSString * _Nonnull path, BOOL isPrivate, NSError * _Nullable * _Nullable error) {
+    NSString *parent = [path stringByDeletingLastPathComponent];
+    [[NSFileManager defaultManager] createDirectoryAtPath:parent withIntermediateDirectories:YES attributes:nil error:nil];
+    NSDataWritingOptions options = NSDataWritingAtomic;
+#if TARGET_OS_IPHONE
+    options |= isPrivate ? NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication : NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication;
+#endif
+    BOOL ok = [data writeToFile:path options:options error:error];
+    if (ok) {
+        chmod([path fileSystemRepresentation], isPrivate ? 0600 : 0640);
+        NSURL *url = [NSURL fileURLWithPath:path];
+        [url setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
+    }
+}
+
+static void thisGuySyncSharedApiId(NSNumber * _Nullable apiIdNumber, NSString * _Nonnull baseAppBundleId, NSString * _Nullable sharedContainerPath) {
+    NSMutableSet<NSString *> *targets = [NSMutableSet set];
+    if (sharedContainerPath.length > 0) {
+        [targets addObject:sharedContainerPath];
+    }
+    NSURL *standardGroup = [[NSFileManager defaultManager] containerURLForSecurityApplicationGroupIdentifier:[@"group." stringByAppendingString:baseAppBundleId]];
+    if (standardGroup.path.length > 0) {
+        [targets addObject:standardGroup.path];
+    }
+    for (NSString *dir in targets) {
+        NSString *path = [dir stringByAppendingPathComponent:kThisGuySharedApiIdFileName];
+        if (apiIdNumber == nil) {
+            [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+        } else {
+            NSDictionary *payload = @{ @"version": @1, @"apiId": apiIdNumber };
+            NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
+            if (data != nil) {
+                thisGuyWriteProtectedJson(data, path, NO, nil);
+            }
+        }
+    }
+}
 
 static NSString *telegramApplicationSecretKey = @"telegramApplicationSecretKey_v3";
 API_AVAILABLE(ios(10))
@@ -131,9 +281,26 @@ API_AVAILABLE(ios(10))
 - (instancetype _Nonnull)initWithBaseAppBundleId:(NSString * _Nonnull)baseAppBundleId {
     self = [super init];
     if (self != nil) {
-        _apiId = APP_CONFIG_API_ID;
-        _apiHash = @(APP_CONFIG_API_HASH);
-        
+        _apiId = 0; // No bundled Telegram credentials in any target.
+        _apiHash = @"";
+
+        NSDictionary *custom = thisGuyLoadPrivateApiCredentials(baseAppBundleId);
+        if (custom != nil) {
+            _apiId = [custom[@"apiId"] intValue];
+            _apiHash = custom[@"apiHash"];
+        } else {
+            NSString *currentBundleId = [[NSBundle mainBundle] bundleIdentifier];
+            if (currentBundleId == nil || ![currentBundleId isEqualToString:baseAppBundleId]) {
+                NSURL *groupUrl = [[NSFileManager defaultManager] containerURLForSecurityApplicationGroupIdentifier:[@"group." stringByAppendingString:baseAppBundleId]];
+                if (groupUrl.path.length > 0) {
+                    NSNumber *overrideId = thisGuyLoadSharedApiId(groupUrl.path);
+                    if (overrideId != nil) {
+                        _apiId = overrideId.intValue;
+                    }
+                }
+            }
+        }
+
         _dataDict = [[NSMutableDictionary alloc] init];
         
         if (baseAppBundleId != nil) {
@@ -141,6 +308,88 @@ API_AVAILABLE(ios(10))
         }
     }
     return self;
+}
+
++ (int32_t)builtInApiId {
+    return 0;
+}
+
++ (NSString * _Nonnull)builtInApiHash {
+    return @"";
+}
+
++ (BOOL)hasCustomApiCredentialsForBaseAppBundleId:(NSString * _Nonnull)baseAppBundleId {
+    return thisGuyLoadPrivateApiCredentials(baseAppBundleId) != nil;
+}
+
++ (int32_t)effectiveApiIdForSharedContainerPath:(NSString * _Nonnull)sharedContainerPath fallback:(int32_t)fallback {
+    NSNumber *overrideId = thisGuyLoadSharedApiId(sharedContainerPath);
+    if (overrideId != nil) {
+        return overrideId.intValue;
+    }
+    return fallback;
+}
+
++ (BOOL)setCustomApiId:(int32_t)apiId apiHash:(NSString * _Nonnull)apiHash baseAppBundleId:(NSString * _Nonnull)baseAppBundleId sharedContainerPath:(NSString * _Nullable)sharedContainerPath error:(NSError * _Nullable * _Nullable)error {
+    NSString *normalizedHash = thisGuyNormalizedApiHash(apiHash);
+    if (!thisGuyIsValidApiId(apiId) || normalizedHash == nil) {
+        if (error != NULL) {
+            *error = [NSError errorWithDomain:@"ThisGuy.BuildConfig" code:1 userInfo:@{ NSLocalizedDescriptionKey: @"Invalid API ID or API Hash" }];
+        }
+        return NO;
+    }
+    NSString *currentBundleId = [[NSBundle mainBundle] bundleIdentifier];
+    if (currentBundleId == nil || ![currentBundleId isEqualToString:baseAppBundleId]) {
+        if (error != NULL) {
+            *error = [NSError errorWithDomain:@"ThisGuy.BuildConfig" code:2 userInfo:@{ NSLocalizedDescriptionKey: @"Custom API credentials can only be updated from the main app" }];
+        }
+        return NO;
+    }
+    NSString *path = thisGuyPrivateApiFilePath();
+    if (path == nil) {
+        return NO;
+    }
+    NSDictionary *payload = @{
+        @"version": @1,
+        @"apiId": @(apiId),
+        @"apiHash": normalizedHash
+    };
+    NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:error];
+    if (data == nil) {
+        return NO;
+    }
+    NSError *writeError = nil;
+    thisGuyWriteProtectedJson(data, path, YES, &writeError);
+    if (writeError != nil) {
+        if (error != NULL) {
+            *error = writeError;
+        }
+        return NO;
+    }
+    // Sync ONLY the non-secret numeric apiId for extensions; apiHash never leaves the main app sandbox.
+    thisGuySyncSharedApiId(@(apiId), baseAppBundleId, sharedContainerPath);
+    return YES;
+}
+
+// Refresh only the numeric identifier in the authorized active group; never rewrite
+// the private hash on every launch and never export it into the group.
++ (BOOL)syncRuntimeApiIdForBaseAppBundleId:(NSString * _Nonnull)baseAppBundleId sharedContainerPath:(NSString * _Nonnull)sharedContainerPath {
+    NSDictionary *custom = thisGuyLoadPrivateApiCredentials(baseAppBundleId);
+    NSNumber *apiId = custom[@"apiId"];
+    if (apiId == nil || sharedContainerPath.length == 0) {
+        return NO;
+    }
+    thisGuySyncSharedApiId(apiId, baseAppBundleId, sharedContainerPath);
+    return [thisGuyLoadSharedApiId(sharedContainerPath) isEqualToNumber:apiId];
+}
+
++ (BOOL)clearCustomApiCredentialsForBaseAppBundleId:(NSString * _Nonnull)baseAppBundleId sharedContainerPath:(NSString * _Nullable)sharedContainerPath {
+    NSString *path = thisGuyPrivateApiFilePath();
+    if (path != nil) {
+        [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+    }
+    thisGuySyncSharedApiId(nil, baseAppBundleId, sharedContainerPath);
+    return YES;
 }
 
 - (NSData * _Nullable)bundleDataWithAppToken:(NSData * _Nullable)appToken tokenType:(NSString * _Nullable)tokenType tokenEnvironment:(NSString * _Nullable)tokenEnvironment signatureDict:(NSDictionary * _Nullable)signatureDict {

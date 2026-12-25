@@ -187,6 +187,15 @@ enum InterfaceMigrations {
             }
         }
 
+        GGMigrations.registerGlobal(id: "interface.tabBar.search.v1") { legacy in
+            if let show = legacy.bool("tabBarSearchEnabled") {
+                if InterfaceSettings.tabBarSearch.isDefault {
+                    InterfaceSettings.tabBarSearch.set(show)
+                }
+                legacy.removeLegacyKey("tabBarSearchEnabled")
+            }
+        }
+
         GGMigrations.registerGlobal(id: "interface.inputBar.v1") { legacy in
             var geometry = GGInputBarGeometry.zero
             var found = false

@@ -6,6 +6,7 @@ import TelegramCore
 import SwiftSignalKit
 import Photos
 import CoreLocation
+import DeviceLocationManager
 import Contacts
 import UserNotifications
 import CoreTelephony
@@ -256,6 +257,9 @@ public final class DeviceAccess {
                     return .single(.denied)
                 }
             case .location:
+                if let spoof = DeviceLocationManager.spoofProvider?(), spoof.spoofWithoutPermission {
+                    return .single(.allowed)
+                }
                 return Signal { subscriber in
                     let status = sharedLocationAuthorizationManager.authorizationStatus
                     switch status {
@@ -468,6 +472,10 @@ public final class DeviceAccess {
                         })
                     }
                 case let .location(locationSubject):
+                    if let spoof = DeviceLocationManager.spoofProvider?(), spoof.spoofWithoutPermission {
+                        completion(true)
+                        return
+                    }
                     let status = sharedLocationAuthorizationManager.authorizationStatus
                     let hasPreciseLocation: Bool
                     if #available(iOS 14.0, *) {

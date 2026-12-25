@@ -44,6 +44,17 @@ func ggRegisterBuiltInRows() {
     ))
 
     GGMenuRegistry.register(GGMenuRow(
+        id: "menu.shareExtension",
+        section: .ghostgramSettingsData,
+        order: 50,
+        title: { "Поделиться из других приложений" },
+        icon: .bundle("Chat/Context Menu/Share"),
+        kind: .action({ menuContext in
+            GGSettingsUIEnvironment.shared.configureShareExtension?(menuContext)
+        }),
+        isVisible: { _ in GGSettingsUIEnvironment.shared.configureShareExtension != nil }
+    ))
+    GGMenuRegistry.register(GGMenuRow(
         id: "menu.export",
         section: .ghostgramSettingsData,
         order: 100,

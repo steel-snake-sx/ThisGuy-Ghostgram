@@ -107,3 +107,22 @@ build-system/ghostgram-appstoreconnect.json
 /review-parser/
 # The Lean sync core's SwiftPM copy of its generated sources (submodules/TelegramCore/SyncCore/generate-swiftpm.sh).
 submodules/TelegramCore/Sources/State/Core/SwiftPMGenerated/
+
+# Private fork: local agents, diagnostics, signing and generated outputs
+**/CLAUDE.md
+/.cursor/
+/.cursorignore
+/.xcodebuildmcp/
+/docs/superpowers/
+/.env
+/.env.*
+!/.env.example
+*.p8
+*.ipa
+*.log
+/Ghostgram-Push-Diagnostics*
+/Ghostgram-V7.3-device-test-ledger*
+# Local signing data; keep upstream example/fake-signing fixtures and vendor test data.
+/build-system/ghostgram-configuration.json
+/build-system/ghostgram-codesigning/
+/build-system/ghostgram-appstoreconnect.json

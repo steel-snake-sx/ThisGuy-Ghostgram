@@ -60,8 +60,10 @@ public struct ValueBoxEncryptionParameters {
     public let key: Key
     public let salt: Salt
     public let previous: Previous?
+    public let protectedShare: Bool
 
-    public init(forceEncryptionIfNoSet: Bool, key: Key, salt: Salt, previous: Previous? = nil) {
+    public init(forceEncryptionIfNoSet: Bool, key: Key, salt: Salt, previous: Previous? = nil, protectedShare: Bool = false) {
+        self.protectedShare = protectedShare
         self.forceEncryptionIfNoSet = forceEncryptionIfNoSet
         self.key = key
         self.salt = salt
@@ -69,7 +71,7 @@ public struct ValueBoxEncryptionParameters {
     }
 
     public func withForceEncryptionIfNoSet(_ forceEncryptionIfNoSet: Bool) -> ValueBoxEncryptionParameters {
-        return ValueBoxEncryptionParameters(forceEncryptionIfNoSet: forceEncryptionIfNoSet, key: self.key, salt: self.salt, previous: self.previous)
+        return ValueBoxEncryptionParameters(forceEncryptionIfNoSet: forceEncryptionIfNoSet, key: self.key, salt: self.salt, previous: self.previous, protectedShare: self.protectedShare)
     }
 }
 

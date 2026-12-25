@@ -853,6 +853,7 @@ struct ctr_state {
     int32_t _mtpPort;
     MTProxySecret *_mtpSecret;
     bool _isWebProxy;
+    bool _useSystemDnsForProxy;
     NSData *_helloRandom;
     NSData *_currentHelloResponse;
     
@@ -903,6 +904,7 @@ struct ctr_state {
         
         _interface = interface;
         _usageCalculationInfo = usageCalculationInfo;
+        _useSystemDnsForProxy = context.apiEnvironment.useSystemDnsForProxy;
         
         _makeTcpConnectionInterface = context.makeTcpConnectionInterface;
         
@@ -1065,7 +1067,8 @@ struct ctr_state {
                 
                 if (isHostname) {
                     int32_t port = _socksPort;
-                    resolveSignal = [[MTDNS resolveHostnameUniversal:_socksIp port:port] map:^id(NSString *resolvedIp) {
+                    MTSignal *dnsSignal = _useSystemDnsForProxy ? [MTDNS resolveHostnameNative:_socksIp port:port] : [MTDNS resolveHostnameUniversal:_socksIp port:port];
+                    resolveSignal = [dnsSignal map:^id(NSString *resolvedIp) {
                         return [[MTTcpConnectionData alloc] initWithIp:resolvedIp port:port isSocks:true];
                     }];
                 } else {
@@ -1083,7 +1086,8 @@ struct ctr_state {
                 
                 if (isHostname) {
                     int32_t port = _mtpPort;
-                    resolveSignal = [[MTDNS resolveHostnameUniversal:_mtpIp port:port] map:^id(NSString *resolvedIp) {
+                    MTSignal *dnsSignal = _useSystemDnsForProxy ? [MTDNS resolveHostnameNative:_mtpIp port:port] : [MTDNS resolveHostnameUniversal:_mtpIp port:port];
+                    resolveSignal = [dnsSignal map:^id(NSString *resolvedIp) {
                         return [[MTTcpConnectionData alloc] initWithIp:resolvedIp port:port isSocks:false];
                     }];
                 } else {

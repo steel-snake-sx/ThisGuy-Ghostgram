@@ -37,7 +37,7 @@ public final class HarnessSharedAccountContext: SharedAccountContext {
             containerPath: NSTemporaryDirectory(), appSpecificScheme: "tg",
             openUrl: { _ in }, openUniversalUrl: { _, _ in }, canOpenUrl: { _ in false }, getTopWindow: { nil },
             displayNotification: { _ in }, applicationInForeground: .single(true), applicationIsActive: .single(true),
-            clearMessageNotifications: { _ in }, pushIdleTimerExtension: { EmptyDisposable }, openSettings: {},
+            clearMessageNotifications: { _, _ in }, pushIdleTimerExtension: { EmptyDisposable }, openSettings: {},
             openAppStorePage: {}, openSubscriptions: {}, registerForNotifications: { _ in }, requestSiriAuthorization: { _ in },
             siriAuthorization: { .notDetermined }, getWindowHost: { nil }, presentNativeController: { _ in },
             dismissNativeController: {}, getAvailableAlternateIcons: { [] }, getAlternateIconName: { nil },

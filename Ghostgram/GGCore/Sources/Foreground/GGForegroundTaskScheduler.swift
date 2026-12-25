@@ -15,7 +15,7 @@ import SwiftSignalKit
 public final class GGForegroundTaskScheduler {
     public static let shared = GGForegroundTaskScheduler()
 
-    static let lastRunSetting = GGSetting<[String: Double]>("core.foregroundTasks.lastRun", default: [:], flags: [.noExport])
+    static let lastRunSetting = GGSetting<[String: Double]>("core.foregroundTasks.lastRun", default: [:], flags: [.noExport, .bookkeeping])
     static let stagger: Double = 0.5
 
     private final class TaskEntry {

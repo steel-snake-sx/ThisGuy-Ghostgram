@@ -33,6 +33,7 @@ swift_library(
         "//submodules/SearchBarNode:SearchBarNode",
         "//submodules/PresentationDataUtils:PresentationDataUtils",
         "//submodules/DeviceAccess:DeviceAccess",
+        "//submodules/DeviceLocationManager:DeviceLocationManager",
         "//submodules/ChatListSearchItemHeader:ChatListSearchItemHeader",
         "//submodules/PhoneNumberFormat:PhoneNumberFormat",
         "//submodules/PersistentStringHash:PersistentStringHash",

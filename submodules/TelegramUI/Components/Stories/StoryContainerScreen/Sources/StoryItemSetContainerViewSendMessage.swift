@@ -2555,7 +2555,7 @@ final class StoryItemSetContainerSendMessage: @unchecked(Sendable) {
                                         })
                                         component.controller()?.push(controller)
                                         return
-                                    } else if item.fileSize > Int64(limits.maxUploadFileParts) * 512 * 1024 && !isPremium {
+                                    } else if item.fileSize > Int64(limits.maxUploadFileParts) * 512 * 1024 && !GGLocalPremiumHooks.hasRealServerPremium(accountPeerId: component.context.account.peerId, fallback: isPremium) {
                                         let context = component.context
                                         var replaceImpl: ((ViewController) -> Void)?
                                         let controller = PremiumLimitScreen(context: context, subject: .files, count: 2, action: {

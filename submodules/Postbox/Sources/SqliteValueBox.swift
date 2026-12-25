@@ -363,7 +363,7 @@ public final class SqliteValueBox: ValueBox {
         self.isTemporary = isTemporary
         self.isReadOnly = isReadOnly
         self.useCaches = useCaches
-        self.removeDatabaseOnError = removeDatabaseOnError && !isReadOnly && !isTemporary
+        self.removeDatabaseOnError = removeDatabaseOnError && !isReadOnly && !isTemporary && encryptionParameters?.protectedShare != true
         self.inMemory = inMemory
         self.encryptionParameters = encryptionParameters
         self.databasePath = basePath + "/db_sqlite"
@@ -613,12 +613,15 @@ public final class SqliteValueBox: ValueBox {
                 resultCode = database.execute("PRAGMA cipher_default_plaintext_header_size=32")
                 assert(resultCode)
             }
-        } else if let encryptionParameters = encryptionParameters, encryptionParameters.forceEncryptionIfNoSet {
+        } else if let encryptionParameters = encryptionParameters, encryptionParameters.forceEncryptionIfNoSet || encryptionParameters.protectedShare {
             postboxLog("Not encrypted")
 
             let hexKey = hexString(encryptionParameters.key.data + encryptionParameters.salt.data)
             
-            let isEmptyOwnedDatabase = self.removeDatabaseOnError && !self.inMemory && SqliteValueBox.isEmptyDatabaseFile(databasePath: path)
+            // A protected store never accepts a plaintext replacement or wipes
+            // an unreadable database. Only the owner may initialize an empty file.
+            let mayInitialize = self.removeDatabaseOnError || (encryptionParameters.protectedShare && !isTemporary && !isReadOnly)
+            let isEmptyOwnedDatabase = mayInitialize && !self.inMemory && SqliteValueBox.isEmptyDatabaseFile(databasePath: path)
             if FileManager.default.fileExists(atPath: path) && !isEmptyOwnedDatabase {
                 // Rewriting the file in place is the owner's job: a read-only or temporary
                 // connection runs in another process against the app's live database.

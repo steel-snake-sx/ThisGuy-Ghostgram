@@ -64,6 +64,8 @@ public enum GGMessagesSettings {
     public static let menuShowReplies = GGSetting<Bool>("messageMenu.replies", default: true)
     public static let menuSaveToCloud = GGSetting<Bool>("messageMenu.saveToCloud", default: true)
     public static let menuForwardWithoutAuthor = GGSetting<Bool>("messageMenu.forwardWithoutAuthor", default: true)
+    public static let menuSelectFromAuthor = GGSetting<Bool>("messageMenu.selectFromAuthor.v2", default: false)
+    public static let menuShowJson = GGSetting<Bool>("messageMenu.showJson.v2", default: false)
     /// Order of the menu's items by their stable ids («tg.reply», «gg.saveToCloud»…); [] = Telegram's
     /// order. Applied with the custom menu on (OWN1108-B item 12).
     public static let menuOrder = GGSetting<[String]>("messageMenu.order", default: [])
@@ -123,6 +125,8 @@ public enum GGMessagesSettings {
         let _ = GGMessagesSettings.menuShowReplies
         let _ = GGMessagesSettings.menuSaveToCloud
         let _ = GGMessagesSettings.menuForwardWithoutAuthor
+        let _ = GGMessagesSettings.menuSelectFromAuthor
+        let _ = GGMessagesSettings.menuShowJson
         let _ = GGMessagesSettings.menuOrder
         let _ = GGMessagesSettings.doubleTapToEdit
         let _ = GGMessagesSettings.disableVideoPipSwipe

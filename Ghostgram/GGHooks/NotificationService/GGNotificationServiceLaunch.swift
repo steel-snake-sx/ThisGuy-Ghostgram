@@ -157,11 +157,11 @@ func ggNotificationContent(_ content: UNNotificationContent) -> UNNotificationCo
 /// placeholder that is removed once delivered: without the filtering entitlement iOS would show the
 /// server's own push instead (GGEmptyNotifications). Placeholders left by earlier pushes go first.
 func ggDeliverNotificationContent(_ content: UNNotificationContent, requestIdentifier: String, to contentHandler: (UNNotificationContent) -> Void) {
-    GGEmptyNotifications.removeDelivered()
     if GGEmptyNotifications.isEmpty(content) {
         contentHandler(GGEmptyNotifications.placeholder(badge: content.badge))
         GGEmptyNotifications.removeDelivered(waitingFor: requestIdentifier)
     } else {
         contentHandler(content)
+        GGEmptyNotifications.removeDelivered()
     }
 }

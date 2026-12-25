@@ -41,7 +41,7 @@ public final class GGSettingsStore {
 
     // MARK: - Public API
 
-    /// Grows on every change of any setting, account registration and import. For screens that
+    /// Tracks settings changes (except bookkeeping), account registration and import. For screens that
     /// depend on many settings: one subscription instead of one per setting.
     public var revision: Signal<UInt64, NoError> {
         return self.revisionCell.signal()
@@ -531,6 +531,9 @@ public final class GGSettingsStore {
                     self.scheduleWriteLocked()
                 }
             }
+            if descriptor.flags.contains(.bookkeeping) {
+                return false
+            }
             if self.batchDepth > 0 {
                 self.batchChanged = true
                 return false
@@ -756,8 +759,10 @@ public final class GGSettingsStore {
             encoded.append((job.file, items))
         }
 
-        let writes = self.lock.withLock { () -> [(String, Data, Bool)] in
-            var writes: [(String, Data, Bool)] = []
+        // Snapshot the dictionaries under the lock. Serialize them on the same serial
+        // I/O queue without blocking concurrent setting changes or registrations.
+        let writes = self.lock.withLock { () -> [(String, [String: Data], Bool)] in
+            var writes: [(String, [String: Data], Bool)] = []
             for (file, items) in encoded {
                 if file.isRemoved {
                     continue
@@ -765,11 +770,12 @@ public final class GGSettingsStore {
                 for (key, fragment) in items {
                     file.values[key] = fragment
                 }
-                writes.append((file.path, GGSettingsFileFormat.serialize(file.values), file.createsIntermediateDirectories))
+                writes.append((file.path, file.values, file.createsIntermediateDirectories))
             }
             return writes
         }
-        for (path, data, createsIntermediateDirectories) in writes {
+        for (path, values, createsIntermediateDirectories) in writes {
+            let data = GGSettingsFileFormat.serialize(values)
             GGSettingsStore.writeFile(path: path, data: data, createsIntermediateDirectories: createsIntermediateDirectories)
         }
     }

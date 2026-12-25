@@ -117,9 +117,14 @@ extension GGSettingsTabHooks {
         ggSettingsTabRevisionPromise.set(ggSettingsTabRevisionValue)
     }
 
+    /// Policy: (collapsibleEnabled, isCurrentlyCollapsed) for the Settings tab accounts section.
+    public static var collapsibleAccountsState: (() -> (Bool, Bool))?
+    /// Action invoked when the user taps the collapse/expand accounts row in Settings.
+    public static var toggleAccountsCollapsed: (() -> Void)?
+
     /// True when some feature changes the tab beyond static rows (the tab then listens to `revision`).
     public static var changesTab: Bool {
-        return !GGSettingsTabHooks.dynamicRows.isEmpty || !GGSettingsTabHooks.itemOrder.isEmpty || !GGSettingsTabHooks.hiddenItem.isEmpty
+        return !GGSettingsTabHooks.dynamicRows.isEmpty || !GGSettingsTabHooks.itemOrder.isEmpty || !GGSettingsTabHooks.hiddenItem.isEmpty || GGSettingsTabHooks.collapsibleAccountsState != nil
     }
 }
 

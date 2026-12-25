@@ -102,7 +102,8 @@ public enum GGMessagesPolicy {
     /// Swiftgram does (`translateMessagesViaText`). nil: upstream's request (Premium, or Google / the
     /// system service, which `GGTranslationHooks.translateMessages` answers).
     public static func translateChatWithoutPremium(account: Account, isPremium: Bool, messageIds: [MessageId], toLang: String) -> Signal<Never, NoError>? {
-        if isPremium || messageIds.isEmpty || GGMessagesPolicy.translationService != .telegram {
+        let realPremium = GGLocalPremiumHooks.hasRealServerPremium(accountPeerId: account.peerId, fallback: isPremium)
+        if realPremium || messageIds.isEmpty || GGMessagesPolicy.translationService != .telegram {
             return nil
         }
         let messages = TelegramEngine(account: account).messages

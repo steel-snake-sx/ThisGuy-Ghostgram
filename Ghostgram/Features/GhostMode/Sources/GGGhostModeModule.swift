@@ -22,6 +22,7 @@ public enum GGGhostModeModule {
         GGGhostQuickActions.register()
         GGGhostShortcut.register()
         GGGhostLastSeenBadge.register()
+        GhostTimedSession.shared.scheduleCheck()
 
         GGAccountHooks.accountWillBeRemoved.register({ id in
             let account = id.gg

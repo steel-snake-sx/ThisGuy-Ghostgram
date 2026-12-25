@@ -7,6 +7,7 @@ import UIKit
 import AsyncDisplayKit
 import SwiftSignalKit
 import Display
+import AppBundle
 import TelegramCore
 import TelegramPresentationData
 import AccountContext
@@ -26,6 +27,21 @@ struct GGSettingsTabSections {
 /// assembled: hides Telegram's rows features asked to hide, reorders them, adds Ghostgram's rows.
 func ggApplySettingsTabHooks(_ items: inout [SettingsSection: [PeerInfoScreenItem]], context: AccountContext, presentationData: PresentationData) -> GGSettingsTabSections {
     var sections = GGSettingsTabSections()
+    if let (collapsible, collapsed) = GGSettingsTabHooks.collapsibleAccountsState?(), collapsible,
+       let accountItems = items[.accounts] {
+        let memberItems = accountItems.filter { $0 is PeerInfoScreenMemberItem }
+        if memberItems.count >= 2 {
+            let otherItems = accountItems.filter { !($0 is PeerInfoScreenMemberItem) }
+            let toggleTitle = collapsed ? GGStrings.Security.Accounts.expand(count: memberItems.count) : GGStrings.Security.Accounts.collapse
+            let symbolConfig = UIImage.SymbolConfiguration(pointSize: 16.0, weight: .medium)
+            let chevronImage = generateTintedImage(image: UIImage(systemName: collapsed ? "chevron.down" : "chevron.up", withConfiguration: symbolConfig), color: presentationData.theme.list.itemAccentColor)
+            let toggleItem = PeerInfoScreenActionItem(id: "gg.accounts.toggle", text: toggleTitle, icon: chevronImage, action: {
+                GGSettingsTabHooks.toggleAccountsCollapsed?()
+            })
+            let toggleEntry: PeerInfoScreenItem = toggleItem
+            items[.accounts] = collapsed ? ([toggleEntry] + otherItems) : (memberItems + [toggleEntry] + otherItems)
+        }
+    }
     // Rows with a section of their own come first after «Мой профиль» (the «Ghostgram» entry).
     for row in GGSettingsTabHooks.visibleRows(placement: .ownSectionAfterMyProfile, context: context) {
         sections.afterMyProfile.append(("gg.section.\(row.id)" as AnyHashable, [PeerInfoScreenDisclosureItem(id: "gg.\(row.id)", text: row.title(), icon: row.icon(presentationData.theme), action: {

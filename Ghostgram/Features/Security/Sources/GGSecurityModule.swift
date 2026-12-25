@@ -16,6 +16,7 @@ import GGFeaturesShared
 /// button, screenshots, the passcode extras and the «Безопасность» menu.
 public enum GGSecurityModule {
     private static var listRefreshDisposable: Disposable?
+    private static var accountsCollapsePolicyDisposable: Disposable?
 
     /// Declares settings, menu rows, hook handlers and migrations. Called once on the main
     /// thread from `GGFeatures.registerAll()`, before `GGHookRegistry.freeze()`.
@@ -26,6 +27,16 @@ public enum GGSecurityModule {
         GGPasscodeExtras.register()
         GGAccountSwitchGuard.shared.register()
         GGAccountHeaderButton.register()
+        GGLifecycleHooks.isBarkLinkRoutingEnabled = {
+            return GGBarkStore.shared.isRoutingEnabled
+        }
+        GGSettingsTabHooks.collapsibleAccountsState = {
+            return (GGSecuritySettings.collapsibleAccounts.value, GGSecuritySettings.accountsCollapsed.value)
+        }
+        GGSettingsTabHooks.toggleAccountsCollapsed = {
+            GGSecuritySettings.accountsCollapsed.set(!GGSecuritySettings.accountsCollapsed.value)
+            GGSettingsTabHooks.invalidate()
+        }
 
         GGChatListHooks.folders.register({ signal, context in
             return GGSecretFolder.shared.folders(signal, context: context)
@@ -53,6 +64,17 @@ public enum GGSecurityModule {
     /// single chats are laid out again by `GGChatListHooks.accessoryPeers`, the whole lists — by one
     /// re-emission of the PresentationData (only on these two switches, never on a timer).
     private static func observeListPolicies() {
+        if GGSecurityModule.accountsCollapsePolicyDisposable == nil {
+            var isFirstCollapse = true
+            GGSecurityModule.accountsCollapsePolicyDisposable = (GGSecuritySettings.collapsibleAccounts.signal
+            |> deliverOnMainQueue).start(next: { _ in
+                if isFirstCollapse {
+                    isFirstCollapse = false
+                    return
+                }
+                GGSettingsTabHooks.invalidate()
+            })
+        }
         if GGSecurityModule.listRefreshDisposable != nil {
             return
         }

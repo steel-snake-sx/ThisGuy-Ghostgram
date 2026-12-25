@@ -693,16 +693,6 @@ public enum GGStrings {
                 return GGLocalization.shared.string("appearance.background.preparing")
             }
 
-            /// Shown in the header of your profile and of the Settings tab.
-            public static var profileFooter: Swift.String {
-                return GGLocalization.shared.string("appearance.background.profileFooter")
-            }
-
-            /// Animated profile background
-            public static var profileHeader: Swift.String {
-                return GGLocalization.shared.string("appearance.background.profileHeader")
-            }
-
             /// Background ready
             public static var ready: Swift.String {
                 return GGLocalization.shared.string("appearance.background.ready")
@@ -5853,6 +5843,16 @@ public enum GGStrings {
                 return GGLocalization.shared.string("extras.menu.chatListMenuHeader")
             }
 
+            /// Combined media viewer
+            public static var combinedMediaViewer: Swift.String {
+                return GGLocalization.shared.string("extras.menu.combinedMediaViewer")
+            }
+
+            /// Browse photos, videos and GIFs in one gallery.
+            public static var combinedMediaViewerInfo: Swift.String {
+                return GGLocalization.shared.string("extras.menu.combinedMediaViewerInfo")
+            }
+
             /// “Discussion” on channels with messages
             public static var discussionButton: Swift.String {
                 return GGLocalization.shared.string("extras.menu.discussionButton")
@@ -6106,6 +6106,16 @@ public enum GGStrings {
             /// «Share» opens the iOS sheet at once, wherever sharing outside the app is allowed
             public static var systemShareSheetInfo: Swift.String {
                 return GGLocalization.shared.string("extras.menu.systemShareSheetInfo")
+            }
+
+            /// Video controls in footer
+            public static var videoControlsInFooter: Swift.String {
+                return GGLocalization.shared.string("extras.menu.videoControlsInFooter")
+            }
+
+            /// Move playback and 15-second seek buttons below the video.
+            public static var videoControlsInFooterInfo: Swift.String {
+                return GGLocalization.shared.string("extras.menu.videoControlsInFooterInfo")
             }
 
             /// Video
@@ -6472,6 +6482,118 @@ public enum GGStrings {
             /// Visual Decorations
             public static var title: Swift.String {
                 return GGLocalization.shared.string("fakeGifts.list.title")
+            }
+        }
+
+        public enum LocalPremium {
+            /// Unlock Premium app icons
+            public static var appIcons: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.appIcons")
+            }
+
+            /// Local colors and emoji status are visible on this device only and never touch Telegram's servers.
+            public static var appearanceFooter: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.appearanceFooter")
+            }
+
+            /// Local appearance
+            public static var appearanceHeader: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.appearanceHeader")
+            }
+
+            /// Premium badge on own profile
+            public static var badge: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.badge")
+            }
+
+            /// Clear emoji status
+            public static var clearEmoji: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.clearEmoji")
+            }
+
+            /// Enter preset index 0-20, or leave empty to reset.
+            public static var colorPromptHint: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.colorPromptHint")
+            }
+
+            /// Default
+            public static var defaultLabel: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.defaultLabel")
+            }
+
+            /// Enter a Telegram custom emoji document ID.
+            public static var emojiPromptHint: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.emojiPromptHint")
+            }
+
+            /// Emoji status
+            public static var emojiStatus: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.emojiStatus")
+            }
+
+            /// Local Premium
+            public static var enable: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.enable")
+            }
+
+            /// Client features
+            public static var featuresHeader: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.featuresHeader")
+            }
+
+            /// Enables visual Premium badge, colors, emoji status, app icons and translation UI locally. Server-enforced limits (4 GB uploads, paid transcription) stay on t...
+            public static var footer: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.footer")
+            }
+
+            /// Hide Telegram ads
+            public static var hideAds: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.hideAds")
+            }
+
+            /// local premium badge emoji color icons
+            public static var keywords: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.keywords")
+            }
+
+            /// Name color
+            public static var nameColor: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.nameColor")
+            }
+
+            /// Off
+            public static var off: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.off")
+            }
+
+            /// On
+            public static var on: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.on")
+            }
+
+            /// Profile color
+            public static var profileColor: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.profileColor")
+            }
+
+            /// Reset local appearance
+            public static var resetAppearance: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.resetAppearance")
+            }
+
+            /// Badge, colors, icons and emoji status
+            public static var subtitle: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.subtitle")
+            }
+
+            /// Local Premium
+            public static var title: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.title")
+            }
+
+            /// Unlock full-chat translate toggle
+            public static var translateUi: Swift.String {
+                return GGLocalization.shared.string("fakeGifts.localPremium.translateUi")
             }
         }
 
@@ -7324,6 +7446,38 @@ public enum GGStrings {
             /// View
             public static var watch: Swift.String {
                 return GGLocalization.shared.string("ghostMode.stories.watch")
+            }
+        }
+
+        public enum Timed {
+            /// Cancel timer and turn off
+            public static var cancel: Swift.String {
+                return GGLocalization.shared.string("ghostMode.timed.cancel")
+            }
+
+            /// {count} hours
+            public static func hours(count: Swift.Int) -> Swift.String {
+                return GGLocalization.shared.plural("ghostMode.timed.hours", count: count, [])
+            }
+
+            /// Enable Ghost Mode for a limited duration
+            public static var info: Swift.String {
+                return GGLocalization.shared.string("ghostMode.timed.info")
+            }
+
+            /// timer stealth session temporary ghost
+            public static var keywords: Swift.String {
+                return GGLocalization.shared.string("ghostMode.timed.keywords")
+            }
+
+            /// {count} minutes
+            public static func minutes(count: Swift.Int) -> Swift.String {
+                return GGLocalization.shared.plural("ghostMode.timed.minutes", count: count, [])
+            }
+
+            /// Timed Ghost session
+            public static var title: Swift.String {
+                return GGLocalization.shared.string("ghostMode.timed.title")
             }
         }
 
@@ -9804,7 +9958,7 @@ public enum GGStrings {
                     return GGLocalization.shared.string("menu.tab.privacy.spoofing")
                 }
 
-                /// Phone number and profile
+                /// Device, geolocation, phone and profile
                 public static var spoofingInfo: Swift.String {
                     return GGLocalization.shared.string("menu.tab.privacy.spoofingInfo")
                 }
@@ -9872,6 +10026,23 @@ public enum GGStrings {
             }
         }
 
+        public enum Json {
+            /// JSON copied
+            public static var copied: Swift.String {
+                return GGLocalization.shared.string("messageMenu.json.copied")
+            }
+
+            /// Copy JSON
+            public static var copy: Swift.String {
+                return GGLocalization.shared.string("messageMenu.json.copy")
+            }
+
+            /// Message JSON
+            public static var title: Swift.String {
+                return GGLocalization.shared.string("messageMenu.json.title")
+            }
+        }
+
         public enum Menu {
             /// Custom message menu
             public static var custom: Swift.String {
@@ -9932,6 +10103,26 @@ public enum GGStrings {
             public static var saveToCloud: Swift.String {
                 return GGLocalization.shared.string("messageMenu.menu.saveToCloud")
             }
+
+            /// Select from author
+            public static var selectFromAuthor: Swift.String {
+                return GGLocalization.shared.string("messageMenu.menu.selectFromAuthor")
+            }
+
+            /// Add action to select recent messages by the same author
+            public static var selectFromAuthorInfo: Swift.String {
+                return GGLocalization.shared.string("messageMenu.menu.selectFromAuthorInfo")
+            }
+
+            /// Message details (JSON)
+            public static var showJson: Swift.String {
+                return GGLocalization.shared.string("messageMenu.menu.showJson")
+            }
+
+            /// Inspect message metadata as formatted JSON
+            public static var showJsonInfo: Swift.String {
+                return GGLocalization.shared.string("messageMenu.menu.showJsonInfo")
+            }
         }
     }
 
@@ -9939,6 +10130,190 @@ public enum GGStrings {
         /// Done
         public static var done: Swift.String {
             return GGLocalization.shared.string("networkSpoof.done")
+        }
+
+        public enum Device {
+            /// App version (optional)
+            public static var appPlaceholder: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.device.appPlaceholder")
+            }
+
+            /// Custom values
+            public static var customHeader: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.device.customHeader")
+            }
+
+            /// Custom device
+            public static var customPreset: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.device.customPreset")
+            }
+
+            /// Spoof device model
+            public static var enable: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.device.enable")
+            }
+
+            /// Overrides device model, OS version and optional app version sent in MTProto initConnection for this account.
+            public static var footer: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.device.footer")
+            }
+
+            /// Device model and OS version
+            public static var info: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.device.info")
+            }
+
+            /// device spoof model os version session
+            public static var keywords: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.device.keywords")
+            }
+
+            /// Device model (e.g. MacBook Pro)
+            public static var modelPlaceholder: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.device.modelPlaceholder")
+            }
+
+            /// Presets
+            public static var presetsHeader: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.device.presetsHeader")
+            }
+
+            /// Changes apply on the next full restart of Ghostgram.
+            public static var restartFooter: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.device.restartFooter")
+            }
+
+            /// System version (e.g. macOS 15.3)
+            public static var systemPlaceholder: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.device.systemPlaceholder")
+            }
+
+            /// Device Spoofing
+            public static var title: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.device.title")
+            }
+        }
+
+        public enum Geo {
+            /// Almaty
+            public static var cityAlmaty: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.cityAlmaty")
+            }
+
+            /// Berlin
+            public static var cityBerlin: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.cityBerlin")
+            }
+
+            /// Dubai
+            public static var cityDubai: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.cityDubai")
+            }
+
+            /// Istanbul
+            public static var cityIstanbul: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.cityIstanbul")
+            }
+
+            /// London
+            public static var cityLondon: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.cityLondon")
+            }
+
+            /// Moscow
+            public static var cityMoscow: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.cityMoscow")
+            }
+
+            /// New York
+            public static var cityNewYork: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.cityNewYork")
+            }
+
+            /// Paris
+            public static var cityParis: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.cityParis")
+            }
+
+            /// Saint Petersburg
+            public static var citySpb: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.citySpb")
+            }
+
+            /// Tokyo
+            public static var cityTokyo: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.cityTokyo")
+            }
+
+            /// Coordinates
+            public static var coordsHeader: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.coordsHeader")
+            }
+
+            /// Custom coordinates
+            public static var customPreset: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.customPreset")
+            }
+
+            /// Spoof geolocation
+            public static var enable: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.enable")
+            }
+
+            /// Prevents real GPS access while active and supplies these coordinates to Telegram location picker, live location and mini apps.
+            public static var footer: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.footer")
+            }
+
+            /// Fake coordinates and map picker
+            public static var info: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.info")
+            }
+
+            /// Latitude must be -90..90 and longitude -180..180.
+            public static var invalidCoords: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.invalidCoords")
+            }
+
+            /// geo location gps spoof coordinates map
+            public static var keywords: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.keywords")
+            }
+
+            /// Lat
+            public static var latLabel: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.latLabel")
+            }
+
+            /// Lon
+            public static var lonLabel: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.lonLabel")
+            }
+
+            /// Pick on map
+            public static var pickOnMap: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.pickOnMap")
+            }
+
+            /// Cities
+            public static var presetsHeader: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.presetsHeader")
+            }
+
+            /// Geolocation Spoofing
+            public static var title: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.title")
+            }
+
+            /// Simulate walking
+            public static var walkMode: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.walkMode")
+            }
+
+            /// Work without GPS permission
+            public static var withoutPermission: Swift.String {
+                return GGLocalization.shared.string("networkSpoof.geo.withoutPermission")
+            }
         }
 
         public enum Menu {
@@ -10444,9 +10819,29 @@ public enum GGStrings {
         }
 
         public enum Accounts {
+            /// Hide accounts
+            public static var collapse: Swift.String {
+                return GGLocalization.shared.string("security.accounts.collapse")
+            }
+
+            /// Collapse accounts in Settings
+            public static var collapsible: Swift.String {
+                return GGLocalization.shared.string("security.accounts.collapsible")
+            }
+
+            /// Hide extra accounts behind a toggle row
+            public static var collapsibleInfo: Swift.String {
+                return GGLocalization.shared.string("security.accounts.collapsibleInfo")
+            }
+
             /// This account is protected
             public static var coverTitle: Swift.String {
                 return GGLocalization.shared.string("security.accounts.coverTitle")
+            }
+
+            /// Show {count} accounts
+            public static func expand(count: Swift.Int) -> Swift.String {
+                return GGLocalization.shared.plural("security.accounts.expand", count: count, [])
             }
 
             /// Accounts button in Chats
@@ -10467,6 +10862,128 @@ public enum GGStrings {
             /// A check before any account switch, shared by all accounts
             public static var switchAuthInfo: Swift.String {
                 return GGLocalization.shared.string("security.accounts.switchAuthInfo")
+            }
+        }
+
+        public enum Api {
+            /// Verify identity to view or edit Telegram API credentials
+            public static var authReason: Swift.String {
+                return GGLocalization.shared.string("security.api.authReason")
+            }
+
+            /// Copied
+            public static var copied: Swift.String {
+                return GGLocalization.shared.string("security.api.copied")
+            }
+
+            /// Copy API Hash
+            public static var copyHash: Swift.String {
+                return GGLocalization.shared.string("security.api.copyHash")
+            }
+
+            /// Copy
+            public static var copyHeader: Swift.String {
+                return GGLocalization.shared.string("security.api.copyHeader")
+            }
+
+            /// Copy API ID
+            public static var copyId: Swift.String {
+                return GGLocalization.shared.string("security.api.copyId")
+            }
+
+            /// Credentials
+            public static var editHeader: Swift.String {
+                return GGLocalization.shared.string("security.api.editHeader")
+            }
+
+            /// API ID and API Hash are stored locally inside the private app sandbox. Extensions receive only the numeric API ID. Restart Ghostgram after saving.
+            public static var footer: Swift.String {
+                return GGLocalization.shared.string("security.api.footer")
+            }
+
+            /// Hide credentials
+            public static var hide: Swift.String {
+                return GGLocalization.shared.string("security.api.hide")
+            }
+
+            /// Enter a valid API ID (1 to 2147483647) and a 32-character hex API Hash.
+            public static var invalidInput: Swift.String {
+                return GGLocalization.shared.string("security.api.invalidInput")
+            }
+
+            /// api id hash credentials telegram keys
+            public static var keywords: Swift.String {
+                return GGLocalization.shared.string("security.api.keywords")
+            }
+
+            /// Reset to built-in credentials
+            public static var reset: Swift.String {
+                return GGLocalization.shared.string("security.api.reset")
+            }
+
+            /// Custom API ID and API Hash will be removed and the compiled-in credentials will be used after restart.
+            public static var resetConfirmText: Swift.String {
+                return GGLocalization.shared.string("security.api.resetConfirmText")
+            }
+
+            /// Reset API credentials?
+            public static var resetConfirmTitle: Swift.String {
+                return GGLocalization.shared.string("security.api.resetConfirmTitle")
+            }
+
+            /// Save API credentials
+            public static var save: Swift.String {
+                return GGLocalization.shared.string("security.api.save")
+            }
+
+            /// Saved. Fully close and reopen Ghostgram for changes to apply.
+            public static var savedRestart: Swift.String {
+                return GGLocalization.shared.string("security.api.savedRestart")
+            }
+
+            /// View or replace Telegram API credentials behind Face ID or passcode.
+            public static var sectionFooter: Swift.String {
+                return GGLocalization.shared.string("security.api.sectionFooter")
+            }
+
+            /// Telegram API
+            public static var sectionHeader: Swift.String {
+                return GGLocalization.shared.string("security.api.sectionHeader")
+            }
+
+            /// Built-in
+            public static var sourceBuiltIn: Swift.String {
+                return GGLocalization.shared.string("security.api.sourceBuiltIn")
+            }
+
+            /// Custom
+            public static var sourceCustom: Swift.String {
+                return GGLocalization.shared.string("security.api.sourceCustom")
+            }
+
+            /// Source
+            public static var sourceLabel: Swift.String {
+                return GGLocalization.shared.string("security.api.sourceLabel")
+            }
+
+            /// Status
+            public static var statusHeader: Swift.String {
+                return GGLocalization.shared.string("security.api.statusHeader")
+            }
+
+            /// API ID and API Hash (protected)
+            public static var subtitle: Swift.String {
+                return GGLocalization.shared.string("security.api.subtitle")
+            }
+
+            /// Telegram API
+            public static var title: Swift.String {
+                return GGLocalization.shared.string("security.api.title")
+            }
+
+            /// Show and edit (Face ID / Passcode)
+            public static var unlock: Swift.String {
+                return GGLocalization.shared.string("security.api.unlock")
             }
         }
 
@@ -10504,6 +11021,203 @@ public enum GGStrings {
             /// Change security settings
             public static var reasonSettings: Swift.String {
                 return GGLocalization.shared.string("security.auth.reasonSettings")
+            }
+        }
+
+        public enum Bark {
+            /// Export & Copy
+            public static var actionsHeader: Swift.String {
+                return GGLocalization.shared.string("security.bark.actionsHeader")
+            }
+
+            /// Verify identity to view or edit Bark keys
+            public static var authReason: Swift.String {
+                return GGLocalization.shared.string("security.bark.authReason")
+            }
+
+            /// Clear Bark keys
+            public static var clearAction: Swift.String {
+                return GGLocalization.shared.string("security.bark.clearAction")
+            }
+
+            /// The saved Bark device key and encryption key will be deleted from this device.
+            public static var clearConfirmText: Swift.String {
+                return GGLocalization.shared.string("security.bark.clearConfirmText")
+            }
+
+            /// Clear Bark keys?
+            public static var clearConfirmTitle: Swift.String {
+                return GGLocalization.shared.string("security.bark.clearConfirmTitle")
+            }
+
+            /// Configuration
+            public static var configHeader: Swift.String {
+                return GGLocalization.shared.string("security.bark.configHeader")
+            }
+
+            /// Configured
+            public static var configured: Swift.String {
+                return GGLocalization.shared.string("security.bark.configured")
+            }
+
+            /// Copied
+            public static var copied: Swift.String {
+                return GGLocalization.shared.string("security.bark.copied")
+            }
+
+            /// Copy bridge JSON config
+            public static var copyBridge: Swift.String {
+                return GGLocalization.shared.string("security.bark.copyBridge")
+            }
+
+            /// Copy Bark device key
+            public static var copyKey: Swift.String {
+                return GGLocalization.shared.string("security.bark.copyKey")
+            }
+
+            /// Copy Bark push URL
+            public static var copyUrl: Swift.String {
+                return GGLocalization.shared.string("security.bark.copyUrl")
+            }
+
+            /// AES-256 key
+            public static var encryptionKeyLabel: Swift.String {
+                return GGLocalization.shared.string("security.bark.encryptionKeyLabel")
+            }
+
+            /// 32 ASCII characters
+            public static var encryptionKeyPlaceholder: Swift.String {
+                return GGLocalization.shared.string("security.bark.encryptionKeyPlaceholder")
+            }
+
+            /// AES-256-GCM encryption
+            public static var encryptionToggle: Swift.String {
+                return GGLocalization.shared.string("security.bark.encryptionToggle")
+            }
+
+            /// Encryption key must be exactly 32 printable ASCII characters.
+            public static var errorEncryptionKey: Swift.String {
+                return GGLocalization.shared.string("security.bark.errorEncryptionKey")
+            }
+
+            /// Enter a valid Bark device key (8-128 characters).
+            public static var errorKey: Swift.String {
+                return GGLocalization.shared.string("security.bark.errorKey")
+            }
+
+            /// Could not save Bark configuration.
+            public static var errorSave: Swift.String {
+                return GGLocalization.shared.string("security.bark.errorSave")
+            }
+
+            /// Enter a valid http(s) Bark server URL.
+            public static var errorServer: Swift.String {
+                return GGLocalization.shared.string("security.bark.errorServer")
+            }
+
+            /// Bark keys are stored only in this app's private sandbox and are never included in Ghostgram settings exports.
+            public static var footer: Swift.String {
+                return GGLocalization.shared.string("security.bark.footer")
+            }
+
+            /// Generate AES-256 key (32 chars)
+            public static var generateKey: Swift.String {
+                return GGLocalization.shared.string("security.bark.generateKey")
+            }
+
+            /// Hide keys
+            public static var hide: Swift.String {
+                return GGLocalization.shared.string("security.bark.hide")
+            }
+
+            /// Device key
+            public static var keyLabel: Swift.String {
+                return GGLocalization.shared.string("security.bark.keyLabel")
+            }
+
+            /// Paste key or full Bark URL
+            public static var keyPlaceholder: Swift.String {
+                return GGLocalization.shared.string("security.bark.keyPlaceholder")
+            }
+
+            /// bark push notification key server aes
+            public static var keywords: Swift.String {
+                return GGLocalization.shared.string("security.bark.keywords")
+            }
+
+            /// Not set
+            public static var notConfigured: Swift.String {
+                return GGLocalization.shared.string("security.bark.notConfigured")
+            }
+
+            /// Controls whether tapping Bark notifications with thisguy:// links opens the matching account and chat.
+            public static var routingFooter: Swift.String {
+                return GGLocalization.shared.string("security.bark.routingFooter")
+            }
+
+            /// Handle Bark links (thisguy://)
+            public static var routingToggle: Swift.String {
+                return GGLocalization.shared.string("security.bark.routingToggle")
+            }
+
+            /// Save Bark settings
+            public static var save: Swift.String {
+                return GGLocalization.shared.string("security.bark.save")
+            }
+
+            /// Bark settings saved.
+            public static var saved: Swift.String {
+                return GGLocalization.shared.string("security.bark.saved")
+            }
+
+            /// Server
+            public static var serverLabel: Swift.String {
+                return GGLocalization.shared.string("security.bark.serverLabel")
+            }
+
+            /// Status
+            public static var statusHeader: Swift.String {
+                return GGLocalization.shared.string("security.bark.statusHeader")
+            }
+
+            /// Custom Bark key, encryption and test
+            public static var subtitle: Swift.String {
+                return GGLocalization.shared.string("security.bark.subtitle")
+            }
+
+            /// Send test notification
+            public static var testAction: Swift.String {
+                return GGLocalization.shared.string("security.bark.testAction")
+            }
+
+            /// Test notification delivered from Ghostgram
+            public static var testBody: Swift.String {
+                return GGLocalization.shared.string("security.bark.testBody")
+            }
+
+            /// Test failed: {error}
+            public static func testFailed(error: Swift.String) -> Swift.String {
+                return GGLocalization.shared.format("security.bark.testFailed", [("error", error)])
+            }
+
+            /// Sending...
+            public static var testSending: Swift.String {
+                return GGLocalization.shared.string("security.bark.testSending")
+            }
+
+            /// Bark accepted the test notification.
+            public static var testSuccess: Swift.String {
+                return GGLocalization.shared.string("security.bark.testSuccess")
+            }
+
+            /// Bark Notifications
+            public static var title: Swift.String {
+                return GGLocalization.shared.string("security.bark.title")
+            }
+
+            /// Show and edit keys (Face ID / Passcode)
+            public static var unlock: Swift.String {
+                return GGLocalization.shared.string("security.bark.unlock")
             }
         }
 
@@ -11534,6 +12248,16 @@ public enum GGStrings {
             /// vpn, proxy, vless, reality, subscription, server
             public static var keywords: Swift.String {
                 return GGLocalization.shared.string("vless.menu.keywords")
+            }
+
+            /// System DNS for proxy
+            public static var localDns: Swift.String {
+                return GGLocalization.shared.string("vless.menu.localDns")
+            }
+
+            /// Resolve proxy hostnames via OS DNS instead of DoH (after restart)
+            public static var localDnsInfo: Swift.String {
+                return GGLocalization.shared.string("vless.menu.localDnsInfo")
             }
 
             /// not chosen

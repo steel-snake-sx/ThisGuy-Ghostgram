@@ -65,6 +65,18 @@ final class AccountManagerImpl<Types: AccountManagerTypes> {
     private let basePath: String
     private let atomicStatePath: String
     private let loginTokensPath: String
+    private let snapshotCipher: ShareMetadataCipher?
+    fileprivate var protectedSnapshots: Bool { self.snapshotCipher != nil }
+    private let writesSnapshots: Bool
+
+    private func writeSnapshot(_ data: Data, path: String) throws {
+        // A temporary Share manager can outlive a change of accounts in the
+        // main app. Its in-memory selection must not replace the owner's list.
+        guard self.writesSnapshots else { return }
+        let file = URL(fileURLWithPath: path)
+        let output = try self.snapshotCipher?.seal(data, name: file.lastPathComponent) ?? data
+        try output.write(to: file, options: .atomic)
+    }
     private let temporarySessionId: Int64
     private let guardValueBox: ValueBox?
     private let valueBox: ValueBox
@@ -144,6 +156,12 @@ final class AccountManagerImpl<Types: AccountManagerTypes> {
         return stored
     }
 
+    func clearMediaEncryptionKey() {
+        self.valueBox.begin()
+        self.legacyMetadataTable.removeMediaEncryptionKey()
+        self.valueBox.commit()
+    }
+
     fileprivate init?(queue: Queue, basePath: String, isTemporary: Bool, isReadOnly: Bool, useCaches: Bool, removeDatabaseOnError: Bool, temporarySessionId: Int64, accessChallenge: AccountManagerAccessChallenge, encryptionParameters: ValueBoxEncryptionParameters? = nil, failGracefully: Bool = false) {
         let startTime = CFAbsoluteTimeGetCurrent()
         
@@ -151,6 +169,14 @@ final class AccountManagerImpl<Types: AccountManagerTypes> {
         self.basePath = basePath
         self.atomicStatePath = "\(basePath)/atomic-state"
         self.loginTokensPath = "\(basePath)/login-tokens"
+        let cipher: ShareMetadataCipher?
+        if let parameters = encryptionParameters, parameters.protectedShare {
+            cipher = ShareMetadataCipher(material: parameters.key.data + parameters.salt.data)
+        } else {
+            cipher = nil
+        }
+        self.snapshotCipher = cipher
+        self.writesSnapshots = cipher == nil || (!isTemporary && !isReadOnly)
         self.temporarySessionId = temporarySessionId
         self.canCleanPasscodeMetadata = !isReadOnly && !isTemporary
         self.resolveAccessChallenge = accessChallenge.resolve
@@ -203,7 +229,8 @@ final class AccountManagerImpl<Types: AccountManagerTypes> {
         }
         
         do {
-            let data = try Data(contentsOf: URL(fileURLWithPath: self.atomicStatePath))
+            let stored = try Data(contentsOf: URL(fileURLWithPath: self.atomicStatePath))
+            let data = try cipher?.open(stored, name: "atomic-state") ?? stored
             do {
                 let atomicState = try JSONDecoder().decode(AccountManagerAtomicState<Types>.self, from: data)
                 self.currentAtomicState = atomicState
@@ -214,7 +241,7 @@ final class AccountManagerImpl<Types: AccountManagerTypes> {
                 if failGracefully {
                     return nil
                 }
-                if removeDatabaseOnError && !isReadOnly {
+                if cipher == nil && removeDatabaseOnError && !isReadOnly {
                     let _ = try? FileManager.default.removeItem(atPath: self.atomicStatePath)
                 }
                 preconditionFailure()
@@ -226,7 +253,11 @@ final class AccountManagerImpl<Types: AccountManagerTypes> {
             if failGracefully {
                 return nil
             }
-            if removeDatabaseOnError {
+            // A new private container has no atomic state yet. Initialize it
+            // without granting permission to repair or delete existing data.
+            let canInitializeFreshState = !isTemporary && !isReadOnly && isFreshInstallation
+                && (e as? CocoaError)?.code == .fileReadNoSuchFile
+            if cipher == nil && (removeDatabaseOnError || canInitializeFreshState) {
                 var legacyRecordDict: [AccountRecordId: AccountRecord<Types.Attribute>] = [:]
                 for record in self.legacyRecordTable.getRecords() {
                     legacyRecordDict[record.id] = record
@@ -441,7 +472,7 @@ final class AccountManagerImpl<Types: AccountManagerTypes> {
             } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileNoSuchFileError {
             }
 
-            try atomicStateData.write(to: URL(fileURLWithPath: self.atomicStatePath), options: .atomic)
+            try self.writeSnapshot(atomicStateData, path: self.atomicStatePath)
             self.legacyMetadataTable.setAccessChallengeData(legacy)
             self.currentAtomicState = atomicState
             self.valueBox.commit()
@@ -473,7 +504,7 @@ final class AccountManagerImpl<Types: AccountManagerTypes> {
 
     private func syncAtomicStateToFile() {
         if let data = try? JSONEncoder().encode(self.currentAtomicState) {
-            if let _ = try? data.write(to: URL(fileURLWithPath: self.atomicStatePath), options: [.atomic]) {
+            if let _ = try? self.writeSnapshot(data, path: self.atomicStatePath) {
             } else {
                 postboxLogSync()
                 preconditionFailure()
@@ -485,9 +516,13 @@ final class AccountManagerImpl<Types: AccountManagerTypes> {
     }
     
     private func getLoginTokens() -> [Data] {
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: self.loginTokensPath)) else {
+        guard let stored = try? Data(contentsOf: URL(fileURLWithPath: self.loginTokensPath)) else {
             return []
         }
+        let data: Data
+        do {
+            data = try self.snapshotCipher?.open(stored, name: "login-tokens") ?? stored
+        } catch { return [] }
         guard let list = try? JSONDecoder().decode([Data].self, from: data) else {
             return []
         }
@@ -496,7 +531,7 @@ final class AccountManagerImpl<Types: AccountManagerTypes> {
     
     private func setLoginTokens(list: [Data]) {
         if let data = try? JSONEncoder().encode(list) {
-            if let _ = try? data.write(to: URL(fileURLWithPath: self.loginTokensPath), options: [.atomic]) {
+            if let _ = try? self.writeSnapshot(data, path: self.loginTokensPath) {
             }
         }
     }
@@ -769,6 +804,18 @@ final class AccountManagerImpl<Types: AccountManagerTypes> {
 private let sharedQueue = Queue()
 
 public final class AccountManager<Types: AccountManagerTypes> {
+    public static func validateShareSnapshot(_ data: Data) throws -> [String] {
+        let state = try JSONDecoder().decode(AccountManagerAtomicState<TelegramAccountManagerTypes>.self, from: data)
+        return state.records.values.compactMap { record -> String? in
+            guard record.temporarySessionId == nil else { return nil }
+            for attribute in record.attributes {
+                if case .loggedOut = attribute { return nil }
+            }
+            return accountRecordIdPathName(record.id)
+        }
+    }
+
+    let protectsShare: Bool
     public let basePath: String
     public let mediaBox: MediaBox
     private let queue: Queue
@@ -781,18 +828,29 @@ public final class AccountManager<Types: AccountManagerTypes> {
     }
     
     public init(basePath: String, isTemporary: Bool, isReadOnly: Bool, useCaches: Bool, removeDatabaseOnError: Bool, accessChallenge: AccountManagerAccessChallenge, encryptionParameters: ValueBoxEncryptionParameters? = nil) {
+        self.protectsShare = encryptionParameters?.protectedShare == true
         self.queue = sharedQueue
         self.basePath = basePath
         var temporarySessionId: Int64 = 0
         arc4random_buf(&temporarySessionId, 8)
         self.temporarySessionId = temporarySessionId
         let queue = self.queue
-        let mediaBox = MediaBox(basePath: basePath + "/media", isMainProcess: removeDatabaseOnError)
+        let isProtectedOwner = encryptionParameters?.protectedShare == true && !isTemporary && !isReadOnly
+        let mediaBox = MediaBox(basePath: basePath + "/media", isMainProcess: removeDatabaseOnError || isProtectedOwner)
+        let needsPlaintextRecoverySync = isProtectedOwner && !MediaBox.encryptsNewMediaByDefault && mediaBox.isEncryptionConfigured
         self.mediaBox = mediaBox
         let canCreateMediaKey = !isReadOnly && !isTemporary && encryptionParameters != nil
         self.impl = QueueLocalObject(queue: queue, generate: {
             if let value = AccountManagerImpl<Types>(queue: queue, basePath: basePath, isTemporary: isTemporary, isReadOnly: isReadOnly, useCaches: useCaches, removeDatabaseOnError: removeDatabaseOnError, temporarySessionId: temporarySessionId, accessChallenge: accessChallenge, encryptionParameters: encryptionParameters) {
-                if let key = value.mediaEncryptionKey(canCreate: canCreateMediaKey) {
+                if isProtectedOwner && !MediaBox.encryptsNewMediaByDefault {
+                    if let key = value.mediaEncryptionKey(canCreate: false) {
+                        if mediaBox.restorePlaintextFilesAndDeactivate(key: key) {
+                            value.clearMediaEncryptionKey()
+                        }
+                    } else if mediaBox.isEncryptionConfigured {
+                        mediaBox.encryption.deactivate()
+                    }
+                } else if let key = value.mediaEncryptionKey(canCreate: canCreateMediaKey) {
                     mediaBox.configureEncryption(key: key)
                 }
                 return value
@@ -801,13 +859,14 @@ public final class AccountManager<Types: AccountManagerTypes> {
                 preconditionFailure()
             }
         })
-        if MediaBox.encryptsNewMediaByDefault {
+        if MediaBox.encryptsNewMediaByDefault || needsPlaintextRecoverySync {
             queue.sync {
             }
         }
     }
     
     private init(basePath: String, queue: Queue, temporarySessionId: Int64, removeDatabaseOnError: Bool, impl: AccountManagerImpl<Types>, mediaEncryptionKey: MediaBoxEncryptionKey?) {
+        self.protectsShare = impl.protectedSnapshots
         self.queue = queue
         self.basePath = basePath
         self.temporarySessionId = temporarySessionId

@@ -23,6 +23,8 @@
   "vless.menu.hwid": "Надсилати ID встановлення",
   "vless.menu.hwidInfo": "Випадковий ID для панелей, які обмежують кількість пристроїв. Із пристроєм не пов'язаний",
   "vless.menu.keywords": "впн, проксі, vless, reality, підписка, сервер",
+  "vless.menu.localDns": "Системний DNS для проксі",
+  "vless.menu.localDnsInfo": "Визначати адресу проксі через системний DNS замість DoH (після перезапуску)",
   "vless.menu.noServer": "не вибрано",
   "vless.menu.servers": "Сервери й підписки",
   "vless.menu.serversInfo": "Вибір сервера, пінг, оновлення підписок",

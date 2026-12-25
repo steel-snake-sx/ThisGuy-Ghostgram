@@ -13,6 +13,8 @@ import GGCore
 public enum GGNetworkSpoofSharedSettings {
     /// «Не использовать прокси с VPN»: while the system reports a VPN, Telegram connects directly.
     public static let proxyBypassOnVpn = GGSetting<Bool>("networkSpoof.proxyBypassOnVpn", default: false, scope: .appGroup, flags: [.extensions])
+    /// «Системный DNS для прокси»: resolve proxy hostnames via the OS resolver instead of DoH.
+    public static let localDnsForProxy = GGSetting<Bool>("networkSpoof.localDnsForProxy", default: false, scope: .appGroup, flags: [.extensions, .requiresRestart])
     /// Port of the VLESS core's local SOCKS5 listener (0 = the core is not configured). Service state.
     public static let vlessLocalPort = GGSetting<Int>("vless.localPort", default: 0, scope: .appGroup, flags: [.extensions, .noExport])
 }
@@ -22,10 +24,14 @@ public enum GGNetworkSpoofShared {
     /// `GGCore.environment?.process` for what only one of them needs.
     public static func register() {
         let _ = GGNetworkSpoofSharedSettings.proxyBypassOnVpn
+        let _ = GGNetworkSpoofSharedSettings.localDnsForProxy
         let _ = GGNetworkSpoofSharedSettings.vlessLocalPort
 
         GGNetworkHooks.useProxy.register({ server in
             return GGSystemVPNMonitor.shared.shouldUseProxy(server)
+        }, order: 0)
+        GGNetworkHooks.useSystemDnsForProxy.register({
+            return GGNetworkSpoofSharedSettings.localDnsForProxy.value
         }, order: 0)
         GGSystemVPNMonitor.shared.start()
     }

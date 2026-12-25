@@ -345,7 +345,6 @@ alternate_icon_folders = [
 
 composer_icon_folders = ["Telegram"]
 
-# GHOST: Ghostgram's primary app icon (single 1024 pt image, from the old client)
 filegroup(
     name = "GhostgramPrimaryAppIcon",
     srcs = glob([
@@ -448,6 +447,7 @@ plist_fragment(
             <array>
                 <string>ghostgram</string>
                 <string>gg</string>
+                <string>thisguy</string>
             </array>
         </dict>
         <dict>
@@ -1788,8 +1788,20 @@ plist_fragment(
     )
 )
 
+plist_fragment(
+    name = "NotificationServiceEntitlements",
+    extension = "entitlements",
+    template = """
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>group.{telegram_bundle_id}</string>
+    </array>
+    """.format(telegram_bundle_id = telegram_bundle_id),
+)
+
 ios_extension(
     name = "NotificationServiceExtension" + notificationServiceExtensionVersion,
+    entitlements = ":NotificationServiceEntitlements.entitlements",
     bundle_id = "{telegram_bundle_id}.NotificationService".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -2128,12 +2140,7 @@ ios_application(
         ":RequiredDeviceCapabilitiesPlist",
         ":UrlTypesInfoPlist",
     ],
-    app_icons = [":GhostgramPrimaryAppIcon"], # GHOST: the ghost is the primary icon
-    # GHOST: client branding — Telegram's own icons are not shipped (owner, 2026-10-27), only Ghostgram's
-    alternate_icons = [
-        # GHOST: Ghostgram's app icon (Ghost — W2-5; the duck removed by the owner, 2026-10-28); the identifier is the `.alticon` folder name
-        "//Ghostgram/Features/Interface:GhostAppIcon",
-    ],
+    app_icons = [":GhostgramPrimaryAppIcon"],
     resources = [
         ":LaunchScreen",
         #":DefaultAppIcon",
@@ -2167,7 +2174,6 @@ ios_application(
         ":embedWatchAppSetting": ":TelegramWatchApp",
         "//conditions:default": None,
     }),
-    # GHOST: the VLESS core framework, opened with dlopen only when the VPN is on (Ghostgram/Features/Vless/README.md); runs before signing
     ipa_post_processor = "//Ghostgram/Features/Vless:EmbedXrayCore",
     deps = [
         ":Main",

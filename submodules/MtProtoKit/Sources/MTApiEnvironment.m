@@ -841,6 +841,9 @@ NSString *suffix = @"";
     result.langPack = self.langPack;
     
     result->_langPackCode = langPackCode;
+    result->_systemVersion = self.systemVersion;
+    result->_systemLangCode = self.systemLangCode;
+    result.useSystemDnsForProxy = self.useSystemDnsForProxy;
     
     result.disableUpdates = self.disableUpdates;
     result.tcpPayloadPrefix = self.tcpPayloadPrefix;
@@ -865,6 +868,9 @@ NSString *suffix = @"";
     result.langPack = self.langPack;
     
     result->_langPackCode = self.langPackCode;
+    result->_systemVersion = self.systemVersion;
+    result->_systemLangCode = self.systemLangCode;
+    result.useSystemDnsForProxy = self.useSystemDnsForProxy;
     result->_socksProxySettings = self.socksProxySettings;
     result->_networkSettings = self.networkSettings;
     result->_systemCode = self.systemCode;
@@ -889,6 +895,9 @@ NSString *suffix = @"";
     result.langPack = self.langPack;
     
     result->_langPackCode = self.langPackCode;
+    result->_systemVersion = self.systemVersion;
+    result->_systemLangCode = self.systemLangCode;
+    result.useSystemDnsForProxy = self.useSystemDnsForProxy;
     result->_socksProxySettings = socksProxySettings;
     result->_networkSettings = self.networkSettings;
     result->_systemCode = self.systemCode;
@@ -913,6 +922,9 @@ NSString *suffix = @"";
     result.langPack = self.langPack;
     
     result->_langPackCode = self.langPackCode;
+    result->_systemVersion = self.systemVersion;
+    result->_systemLangCode = self.systemLangCode;
+    result.useSystemDnsForProxy = self.useSystemDnsForProxy;
     result->_socksProxySettings = self.socksProxySettings;
     result->_networkSettings = networkSettings;
     result->_systemCode = self.systemCode;
@@ -937,6 +949,9 @@ NSString *suffix = @"";
     result.langPack = self.langPack;
     
     result->_langPackCode = self.langPackCode;
+    result->_systemVersion = self.systemVersion;
+    result->_systemLangCode = self.systemLangCode;
+    result.useSystemDnsForProxy = self.useSystemDnsForProxy;
     result->_socksProxySettings = self.socksProxySettings;
     result->_networkSettings = self.networkSettings;
     result->_systemCode = systemCode;
@@ -948,6 +963,31 @@ NSString *suffix = @"";
     
     [result _updateApiInitializationHash];
     
+    return result;
+}
+
+- (MTApiEnvironment *)withUpdatedSystemVersion:(NSString *)systemVersion {
+    MTApiEnvironment *result = [self copy];
+    if (systemVersion != nil && systemVersion.length > 0) {
+        result->_systemVersion = [systemVersion copy];
+    }
+    [result _updateApiInitializationHash];
+    return result;
+}
+
+- (MTApiEnvironment *)withUpdatedSystemLangCode:(NSString *)systemLangCode {
+    MTApiEnvironment *result = [self copy];
+    if (systemLangCode != nil && systemLangCode.length > 0) {
+        result->_systemLangCode = [systemLangCode copy];
+    }
+    [result _updateApiInitializationHash];
+    return result;
+}
+
+- (MTApiEnvironment *)withUpdatedUseSystemDnsForProxy:(bool)useSystemDnsForProxy {
+    MTApiEnvironment *result = [self copy];
+    result.useSystemDnsForProxy = useSystemDnsForProxy;
+    [result _updateApiInitializationHash];
     return result;
 }
 

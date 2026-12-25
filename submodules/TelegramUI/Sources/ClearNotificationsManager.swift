@@ -35,9 +35,9 @@ public enum NotificationManagedNotificationRequestId: Hashable {
 }
 
 public final class ClearNotificationIdsCompletion {
-    public let f: ([(String, NotificationManagedNotificationRequestId)]) -> Void
+    public let f: ([(String, Int64, NotificationManagedNotificationRequestId)]) -> Void
     
-    public init(f: @escaping ([(String, NotificationManagedNotificationRequestId)]) -> Void) {
+    public init(f: @escaping ([(String, Int64, NotificationManagedNotificationRequestId)]) -> Void) {
         self.f = f
     }
 }
@@ -48,7 +48,8 @@ public final class ClearNotificationsManager {
     private let removeNotificationIds: ([String]) -> Void
     private let removePendingNotificationIds: ([String]) -> Void
     
-    private var ids: [EnginePeer.Id: EngineMessage.Id] = [:]
+    private var readThrough: [Int64: [EnginePeer.Id: EngineMessage.Id]] = [:]
+    private var deleted: [Int64: Set<EngineMessage.Id>] = [:]
     
     private var timer: SwiftSignalKit.Timer?
     
@@ -63,11 +64,11 @@ public final class ClearNotificationsManager {
         self.timer?.invalidate()
     }
     
-    public func clearAll() {
+    public func clearAll(account: Int64) {
         self.getNotificationIds(ClearNotificationIdsCompletion { [weak self] result in
             Queue.mainQueue().async {
                 var removeKeys: [String] = []
-                for (identifier, _) in result {
+                for (identifier, owner, _) in result where owner == account {
                     removeKeys.append(identifier)
                 }
                 
@@ -80,7 +81,7 @@ public final class ClearNotificationsManager {
         self.getPendingNotificationIds(ClearNotificationIdsCompletion { [weak self] result in
             Queue.mainQueue().async {
                 var removeKeys: [String] = []
-                for (identifier, _) in result {
+                for (identifier, owner, _) in result where owner == account {
                     removeKeys.append(identifier)
                 }
                 
@@ -91,15 +92,17 @@ public final class ClearNotificationsManager {
         })
     }
     
-    public func append(_ id: EngineMessage.Id) {
-        if let current = self.ids[id.peerId] {
-            if current < id {
-                self.ids[id.peerId] = id
-            }
+    public func append(_ id: EngineMessage.Id, account: Int64, exact: Bool = false) {
+        if exact {
+            self.deleted[account, default: []].insert(id)
+        } else if let previous = self.readThrough[account]?[id.peerId], previous >= id {
+            return
         } else {
-            self.ids[id.peerId] = id
+            self.readThrough[account, default: [:]][id.peerId] = id
         }
-        self.timer?.invalidate()
+        guard self.timer == nil else {
+            return
+        }
         let timer = SwiftSignalKit.Timer(timeout: 2.0, repeat: false, completion: { [weak self] in
             self?.commitNow()
         }, queue: Queue.mainQueue())
@@ -111,39 +114,42 @@ public final class ClearNotificationsManager {
         self.timer?.invalidate()
         self.timer = nil
         
-        let ids = self.ids
-        self.ids.removeAll()
-        
+        guard !self.readThrough.isEmpty || !self.deleted.isEmpty else {
+            return
+        }
+        let readThrough = self.readThrough
+        let deleted = self.deleted
+        self.readThrough.removeAll()
+        self.deleted.removeAll()
+
+        func removals(_ entries: [(String, Int64, NotificationManagedNotificationRequestId)]) -> [String] {
+            var keys: [String] = []
+            for (identifier, owner, requestId) in entries {
+                guard case let .messageId(id) = requestId else {
+                    continue
+                }
+                if deleted[owner]?.contains(id) == true {
+                    keys.append(identifier)
+                } else if let maxId = readThrough[owner]?[id.peerId], id.namespace == maxId.namespace, id <= maxId {
+                    keys.append(identifier)
+                }
+            }
+            return keys
+        }
+
         self.getNotificationIds(ClearNotificationIdsCompletion { [weak self] result in
             Queue.mainQueue().async {
-                var removeKeys: [String] = []
-                for (identifier, requestId) in result {
-                    if case let .messageId(messageId) = requestId {
-                        if let maxId = ids[messageId.peerId], messageId <= maxId {
-                            removeKeys.append(identifier)
-                        }
-                    }
-                }
-                
-                if let strongSelf = self, !removeKeys.isEmpty {
-                    strongSelf.removeNotificationIds(removeKeys)
+                let keys = removals(result)
+                if !keys.isEmpty {
+                    self?.removeNotificationIds(keys)
                 }
             }
         })
-        
         self.getPendingNotificationIds(ClearNotificationIdsCompletion { [weak self] result in
             Queue.mainQueue().async {
-                var removeKeys: [String] = []
-                for (identifier, requestId) in result {
-                    if case let .messageId(messageId) = requestId {
-                        if let maxId = ids[messageId.peerId], messageId <= maxId {
-                            removeKeys.append(identifier)
-                        }
-                    }
-                }
-                
-                if let strongSelf = self, !removeKeys.isEmpty {
-                    strongSelf.removePendingNotificationIds(removeKeys)
+                let keys = removals(result)
+                if !keys.isEmpty {
+                    self?.removePendingNotificationIds(keys)
                 }
             }
         })

@@ -23,6 +23,8 @@
   "vless.menu.hwid": "Send installation ID",
   "vless.menu.hwidInfo": "A random ID for panels that limit the number of devices. Not tied to the device",
   "vless.menu.keywords": "vpn, proxy, vless, reality, subscription, server",
+  "vless.menu.localDns": "System DNS for proxy",
+  "vless.menu.localDnsInfo": "Resolve proxy hostnames via OS DNS instead of DoH (after restart)",
   "vless.menu.noServer": "not chosen",
   "vless.menu.servers": "Servers and subscriptions",
   "vless.menu.serversInfo": "Server choice, ping, subscription refresh",

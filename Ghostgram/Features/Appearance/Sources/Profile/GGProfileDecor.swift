@@ -1,7 +1,5 @@
 import Foundation
 import UIKit
-import ObjectiveC
-import AsyncDisplayKit
 import Display
 import SwiftSignalKit
 import TelegramCore
@@ -16,7 +14,6 @@ import GGAppearanceSettings
 /// Profile appearance (profile_ui_toggles, SG-C1/C2/C4):
 /// - ID, data center, dates of creation / joining and «mutual contact» as info rows — all from the
 ///   peer record on the device, no network, texts from Ghostgram's own strings;
-/// - the own animated header background (gif_wallpapers);
 /// - no star-rating («level») badge (`GGPeerInfoHooks.hidesItem(.starRating)`, GGAppearancePendingPoints:
 ///   the header then keeps no room for it).
 enum GGProfileDecor {
@@ -25,9 +22,6 @@ enum GGProfileDecor {
             return GGProfileDecor.rows(context)
         }, order: 100)
 
-        GGPeerInfoHooks.headerDidLayout.register({ header in
-            GGProfileHeaderDecor.update(header)
-        }, order: 100)
     }
 
     // MARK: Info rows
@@ -213,103 +207,5 @@ final class GGMemberJoinDates {
             }
         })
         return nil
-    }
-}
-
-/// The own profile header: the animated background behind the avatar. Attached once per header node;
-/// the per-layout work is a frame update.
-///
-/// The background banner comes with the header layout (`GGPeerInfoHeader.backgroundContainerView`);
-/// the first subview of the header is only the fallback. It is kept weakly.
-private final class GGProfileHeaderDecor {
-    private static var key: UInt8 = 0
-
-    private weak var node: ASDisplayNode?
-    private var videoView: GGLoopingVideoView?
-    private weak var bannerView: UIView?
-    private var disposable: Disposable?
-    private var lastWidth: CGFloat = 0.0
-
-    private init(node: ASDisplayNode) {
-        self.node = node
-        self.disposable = (GGProfileBackgroundSettings.signal
-        |> deliverOnMainQueue).start(next: { [weak self] _ in
-            self?.applyBackground()
-        })
-    }
-
-    deinit {
-        self.disposable?.dispose()
-    }
-
-    static func update(_ header: GGPeerInfoHeader) {
-        let isOwn = header.isSettings || header.peer?.id == header.context.account.peerId
-        if !isOwn {
-            return
-        }
-        let decor: GGProfileHeaderDecor
-        if let current = objc_getAssociatedObject(header.node, &GGProfileHeaderDecor.key) as? GGProfileHeaderDecor {
-            decor = current
-        } else {
-            decor = GGProfileHeaderDecor(node: header.node)
-            objc_setAssociatedObject(header.node, &GGProfileHeaderDecor.key, decor, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        }
-        decor.lastWidth = header.width
-        if let bannerView = header.backgroundContainerView {
-            decor.bannerView = bannerView
-        }
-        decor.applyBackground()
-    }
-
-    private func applyBackground() {
-        guard let node = self.node else {
-            return
-        }
-        let settings = GGProfileBackgroundSettings.current()
-        guard settings.enabled, let url = GGAnimatedBackgrounds.fileURL(.profile) else {
-            if let videoView = self.videoView {
-                self.videoView = nil
-                videoView.setVideo(url: nil, version: 0)
-                videoView.removeFromSuperview()
-            }
-            return
-        }
-        // The header's background banner (cover, emoji pattern); the video goes right above it,
-        // under the avatar, the name and the buttons.
-        guard let banner = self.bannerView ?? node.view.subviews.first(where: { !($0 is GGLoopingVideoView) }) else {
-            return
-        }
-        let videoView: GGLoopingVideoView
-        if let current = self.videoView {
-            videoView = current
-        } else {
-            videoView = GGLoopingVideoView(frame: CGRect())
-            self.videoView = videoView
-        }
-        if videoView.superview !== node.view {
-            node.view.insertSubview(videoView, aboveSubview: banner)
-        }
-        let bannerBottom = banner.frame.maxY
-        videoView.frame = CGRect(x: 0.0, y: 0.0, width: max(self.lastWidth, banner.frame.width), height: max(0.0, bannerBottom))
-        videoView.alpha = CGFloat(settings.opacity)
-        videoView.setVideo(url: url, version: settings.version)
-    }
-}
-
-struct GGProfileBackgroundSettings: Equatable {
-    var enabled: Bool
-    var opacity: Double
-    var version: Int
-
-    static func current() -> GGProfileBackgroundSettings {
-        return GGProfileBackgroundSettings(enabled: GGAppearanceSettings.profileBackground.value, opacity: ggClampPercent(GGAppearanceSettings.profileBackgroundOpacity.value), version: GGAppearanceSettings.profileBackgroundVersion.value)
-    }
-
-    static var signal: Signal<GGProfileBackgroundSettings, NoError> {
-        return GGSettingsStore.shared.revision
-        |> map { _ -> GGProfileBackgroundSettings in
-            return GGProfileBackgroundSettings.current()
-        }
-        |> distinctUntilChanged
     }
 }

@@ -112,28 +112,57 @@ enum GGVlessText {
     }
 }
 
-func ggVlessMakeServersController(context: AccountContext) -> ViewController {
+/// The native proxy list observes status without subscribing to traffic counters.
+public func ggVlessProxySummary() -> Signal<String, NoError> {
+    return combineLatest(queue: .mainQueue(),
+        GGVlessController.shared.status,
+        GGVlessSettings.selectedServer.signal,
+        GGVlessStore.shared.subscriptionsSignal,
+        GGLocalization.shared.languageCodeSignal
+    )
+    |> map { status, selectedId, _, _ -> String in
+        let text = GGVlessText.status(status)
+        switch status {
+        case .running, .unreachable:
+            return text
+        default:
+            if !selectedId.isEmpty, let server = GGVlessStore.shared.server(id: selectedId)?.1 {
+                return text + " · " + server.name
+            }
+            return text
+        }
+    }
+    |> distinctUntilChanged
+}
+
+public func ggVlessMakeServersController(context: AccountContext) -> ViewController {
     GGVlessController.shared.attach(context: context)
     weak var weakController: ViewController?
     let push: (ViewController) -> Void = { controller in
         (weakController?.navigationController as? NavigationController)?.pushViewController(controller)
     }
 
+    let visible = ValuePromise<Bool>(false, ignoreRepeated: true)
+    let traffic = combineLatest(queue: .mainQueue(), visible.get(), context.sharedContext.applicationBindings.applicationIsActive)
+    |> map { visible, active in visible && active }
+    |> distinctUntilChanged
+    |> mapToSignal { shouldPoll -> Signal<GGVlessTraffic?, NoError> in
+        return shouldPoll ? GGVlessController.shared.traffic() : .single(nil)
+    }
     let model = combineLatest(queue: .mainQueue(),
         GGVlessStore.shared.subscriptionsSignal,
         GGVlessController.shared.status,
         GGVlessController.shared.pingResults,
-        GGVlessController.shared.traffic(),
-        GGSettingsStore.shared.revision,
+        traffic,
+        combineLatest(GGVlessSettings.selectedServer.signal, GGVlessSettings.enabled.signal),
         GGLocalization.shared.languageCodeSignal
     )
-    |> map { subscriptions, status, pings, traffic, _, _ -> GGVlessScreenModel in
+    |> map { subscriptions, status, pings, traffic, settings, _ -> GGVlessScreenModel in
         var model = GGVlessScreenModel(title: GGStrings.Vless.Servers.title)
-        let selectedId = GGVlessSettings.selectedServer.value
+        let (selectedId, enabled) = settings
 
         var statusRows: [GGVlessRow] = [GGVlessRow(id: "status.header", kind: .header(GGStrings.Vless.Status.title))]
         // The same switch as in the menu: this screen is also reached from Telegram's proxy screen.
-        let enabled = GGVlessSettings.enabled.value
         let canSwitch = enabled || (GGXrayCore.isBundled && !selectedId.isEmpty)
         statusRows.append(GGVlessRow(id: "status.enabled", kind: .toggle(title: GGStrings.Vless.Menu.enable, value: enabled, enabled: canSwitch)))
         model.toggle["status.enabled"] = { value in
@@ -197,6 +226,8 @@ func ggVlessMakeServersController(context: AccountContext) -> ViewController {
         return model
     }
     let controller = ggVlessMakeListController(context: context, model: model)
+    controller.didAppear = { _ in visible.set(true) }
+    controller.didDisappear = { _ in visible.set(false) }
     weakController = controller
     return controller
 }

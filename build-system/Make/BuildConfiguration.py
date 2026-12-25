@@ -23,8 +23,8 @@ class BuildConfiguration:
         enable_icloud
     ):
         self.bundle_id = bundle_id
-        self.api_id = api_id
-        self.api_hash = api_hash
+        self.api_id = "0" # Runtime-only; never serialize a supplied API ID to build inputs.
+        self.api_hash = "" # Runtime-only; never serialize a supplied API hash to build inputs.
         self.team_id = team_id
         self.is_internal_build = is_internal_build
         self.is_appstore_build = is_appstore_build

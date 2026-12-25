@@ -39,6 +39,8 @@ import RasterizedCompositionComponent
 import BadgeComponent
 import UIKitRuntimeUtils
 import GGHooks // GHOST: gallery points
+import GGFeaturesShared
+import VideoPlaybackControlsComponent
 
 private let deleteImage = generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionTrash"), color: .white)
 private let actionImage = generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionForward"), color: .white)
@@ -155,6 +157,17 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
     private var buttonNode: SolidRoundedButtonNode?
     private var buttonIconNode: ASImageNode?
     private let buttonPanel = ComponentView<Empty>()
+    private let footerPlaybackPanel = ComponentView<Empty>()
+    // Only the universal video gallery enables this; other footer users keep their current UI.
+    var allowsFooterPlaybackControls = false
+
+    func usesFooterPlaybackControls(size: CGSize, leftInset: CGFloat, rightInset: CGFloat) -> Bool {
+        let isPlayback: Bool
+        if case .playback = self.content { isPlayback = true } else { isPlayback = false }
+        return GGFooterPlaybackLayout.isEnabled(setting: GGExtrasPolicy.movesVideoControlsToFooter,
+            allowed: self.allowsFooterPlaybackControls, isPlayback: isPlayback, isAd: self.isAd,
+            width: size.width - leftInset - rightInset, height: size.height)
+    }
     
     private var textSelectionNode: TextSelectionNode?
     
@@ -1383,6 +1396,43 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
         }
         transition.updateAlpha(node: self.scrollWrapperNode, alpha: displayCaption ? 1.0 : 0.0)
         
+        // Add an independent row, rather than displacing PiP, quality, fullscreen, sharing or delete.
+        // Unlike the previous Telegram base, the 13.5 footer can have additional controls and captions.
+        let useFooterPlayback = self.usesFooterPlaybackControls(size: size, leftInset: leftInset, rightInset: rightInset)
+        if useFooterPlayback, case let .playback(paused, seekable) = self.content {
+            let rowSize = self.footerPlaybackPanel.update(
+                transition: ComponentTransition(transition),
+                component: AnyComponent(VideoPlaybackControlsComponent(
+                    layoutParams: .init(sideButtonSize: 44.0, centerButtonSize: 44.0, spacing: 12.0),
+                    isVisible: true,
+                    isPlaying: !paused,
+                    displaySeekControls: seekable,
+                    togglePlayback: { [weak self] in self?.playbackControlPressed() },
+                    seek: { [weak self] isForward in
+                        if isForward { self?.seekForward?(15.0) } else { self?.seekBackward?(15.0) }
+                    },
+                    isCompact: true,
+                    accessibilityStrings: self.strings
+                )),
+                environment: {},
+                containerSize: CGSize(width: width - leftInset - rightInset, height: 44.0)
+            )
+            // Reserve the row between the existing scrubber/caption and bottom action buttons.
+            panelHeight += GGFooterPlaybackLayout.extraHeight
+            needsShadow = true
+            if let playbackView = self.footerPlaybackPanel.view {
+                if playbackView.superview == nil { self.contentNode.view.addSubview(playbackView) }
+                playbackView.isHidden = false
+                let centerX = leftInset + (width - leftInset - rightInset) / 2.0
+                ComponentTransition(transition).setFrame(view: playbackView, frame: CGRect(
+                    x: floor(centerX - rowSize.width / 2.0),
+                    y: panelHeight - buttonPanelInsets.bottom - 44.0 - GGFooterPlaybackLayout.extraHeight,
+                    width: rowSize.width, height: rowSize.height))
+            }
+        } else {
+            self.footerPlaybackPanel.view?.isHidden = true
+        }
+
         var leftControlItems: [GlassControlGroupComponent.Item] = []
         var rightControlItems: [GlassControlGroupComponent.Item] = []
         var centerControlItems: [GlassControlGroupComponent.Item] = []

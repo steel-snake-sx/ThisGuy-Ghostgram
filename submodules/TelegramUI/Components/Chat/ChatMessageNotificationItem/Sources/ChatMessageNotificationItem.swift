@@ -28,19 +28,29 @@ public final class ChatMessageNotificationItem: NotificationItem {
     public let messages: [EngineRawMessage]
     public let threadData: EngineMessageHistoryThreadData?
     public let tapAction: () -> Bool
-    public let expandAction: (@escaping () -> (ASDisplayNode?, () -> Void)) -> Void
+    public let expandAction: ((@escaping () -> (ASDisplayNode?, () -> Void)) -> Void)?
+    public let recipientAccountName: String?
+
+    private struct AccountChat: Hashable {
+        let accountId: AccountRecordId
+        let peerId: EnginePeer.Id
+    }
     
     public var groupingKey: AnyHashable? {
+        if self.expandAction == nil, let peerId = self.messages.first?.id.peerId {
+            return AccountChat(accountId: self.context.account.id, peerId: peerId)
+        }
         return messages.first?.id.peerId
     }
     
-    public init(context: AccountContext, strings: PresentationStrings, dateTimeFormat: PresentationDateTimeFormat, nameDisplayOrder: PresentationPersonNameOrder, messages: [EngineRawMessage], threadData: EngineMessageHistoryThreadData?, tapAction: @escaping () -> Bool, expandAction: @escaping (() -> (ASDisplayNode?, () -> Void)) -> Void) {
+    public init(context: AccountContext, strings: PresentationStrings, dateTimeFormat: PresentationDateTimeFormat, nameDisplayOrder: PresentationPersonNameOrder, messages: [EngineRawMessage], threadData: EngineMessageHistoryThreadData?, recipientAccountName: String? = nil, tapAction: @escaping () -> Bool, expandAction: ((@escaping () -> (ASDisplayNode?, () -> Void)) -> Void)?) {
         self.context = context
         self.strings = strings
         self.dateTimeFormat = dateTimeFormat
         self.nameDisplayOrder = nameDisplayOrder
         self.messages = messages
         self.threadData = threadData
+        self.recipientAccountName = recipientAccountName
         self.tapAction = tapAction
         self.expandAction = expandAction
     }
@@ -53,16 +63,16 @@ public final class ChatMessageNotificationItem: NotificationItem {
     
     public func tapped(_ take: @escaping () -> (ASDisplayNode?, () -> Void)) {
         if self.tapAction() {
-            self.expandAction(take)
+            self.expandAction?(take)
         }
     }
     
     public func canBeExpanded() -> Bool {
-        return true
+        return self.expandAction != nil
     }
     
     public func expand(_ take: @escaping () -> (ASDisplayNode?, () -> Void)) {
-        self.expandAction(take)
+        self.expandAction?(take)
     }
 }
 
@@ -404,6 +414,9 @@ final class ChatMessageNotificationItemNode: NotificationItemNode {
             attributedMessageText = NSAttributedString(string: messageText.replacingOccurrences(of: "\n\n", with: " "), font: textFont, textColor: textColor)
         }
                 
+        if let currentTitle = title, let recipient = item.recipientAccountName {
+            title = "\(currentTitle) → \(recipient)"
+        }
         self.titleAttributedText = NSAttributedString(string: title ?? "", font: compact ? Font.semibold(15.0) : Font.semibold(16.0), textColor: presentationData.theme.inAppNotification.primaryTextColor)
         
         let imageNodeLayout = self.imageNode.asyncLayout()

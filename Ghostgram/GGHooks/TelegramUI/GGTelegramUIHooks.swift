@@ -3,6 +3,7 @@
 // internal types (ChatControllerImpl, ChatControllerNode). No feature logic here.
 
 import Foundation
+import BuildConfig
 import UIKit
 import ObjectiveC
 import AsyncDisplayKit
@@ -28,13 +29,101 @@ private var ggApplicationLaunched = false
 
 /// GHOST hook target: AppDelegate, as soon as the App Group path is known and before the
 /// AccountManager and the accounts exist.
-func ggApplicationDidLaunch(appGroupPath: String) {
+func ggApplicationDidLaunch(appGroupPath: String, privateSubscriptions: URL? = nil) {
     assert(Thread.isMainThread)
     if ggApplicationLaunched {
         return
     }
     ggApplicationLaunched = true
-    GGCore.bootstrap(GGCoreEnvironment(appGroupPath: appGroupPath, process: .app))
+    GGCore.bootstrap(GGCoreEnvironment(appGroupPath: appGroupPath, process: .app, privateSubscriptions: privateSubscriptions))
+    if Bundle.main.bundleIdentifier == ThisGuyShareStore.base {
+        GGSettingsUIEnvironment.shared.configureShareExtension = { menu in
+            guard let privateRoot = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
+            let chosen: String?
+            do {
+                if let owner = try ThisGuyShareVault.owner(privateRoot) {
+                    guard let group = ThisGuyShareStore.groupURL(owner.selection.group) else { throw ThisGuyShareVault.Failure.unavailable }
+                    if owner.active && owner.repair == nil {
+                        let report = UIAlertController(title: "Защита «Поделиться» включена", message: "Базы аккаунтов, сессии и переписки зашифрованы. Медиакэш остаётся открытым для просмотра и экспорта файлов. Общая группа по-прежнему доступна другим приложениям с теми же правами. Не устанавливай старую сборку поверх этой.", preferredStyle: .alert)
+                        report.addAction(UIAlertAction(title: "Восстановить связь с расширением", style: .default, handler: { _ in
+                            do {
+                                try ThisGuyShareVault.setRecovery(root: privateRoot, group: group, enabled: true)
+                                menu.presentToast("Открой «Поделиться» → Ghostgram, запиши код и вернись сюда.")
+                            } catch { menu.presentToast("Не удалось начать восстановление.") }
+                        }))
+                        report.addAction(UIAlertAction(title: "Закрыть", style: .cancel))
+                        menu.presentNative(report)
+                        return
+                    }
+                    if owner.material != nil && !owner.active {
+                        menu.presentToast("Полностью закрой и открой Ghostgram для шифрования.")
+                        return
+                    }
+                    try ThisGuyShareVault.publish(owner, group: group)
+                    let code = try ThisGuyShareVault.code(owner, group: group)
+                    let text = code.map { "\($0)\n\nПодтверди только при совпадении всех четырёх блоков с кодом в расширении Ghostgram." } ?? "Открой «Файлы» → «Поделиться» → Ghostgram. Запиши код и вернись сюда. Файл не будет отправлен."
+                    let alert = UIAlertController(title: "Сопряжение с расширением", message: text, preferredStyle: .alert)
+                    if let code {
+                        alert.addAction(UIAlertAction(title: "Коды совпали", style: .default, handler: { _ in
+                            do {
+                                if owner.active {
+                                    try ThisGuyShareVault.recover(root: privateRoot, group: group, expected: code)
+                                    menu.presentToast("Связь восстановлена. Повтори отправку.")
+                                } else {
+                                    try ThisGuyShareVault.confirm(root: privateRoot, group: group, expected: code)
+                                    menu.presentToast("Закрой Ghostgram полностью и открой снова. Дождись завершения шифрования.")
+                                }
+                            } catch { menu.presentToast("Код изменился. Повтори сверку.") }
+                        }))
+                    }
+                    alert.addAction(UIAlertAction(title: "Отменить сопряжение", style: .destructive, handler: { _ in
+                        do {
+                            if owner.active {
+                                try ThisGuyShareVault.setRecovery(root: privateRoot, group: group, enabled: false)
+                            } else {
+                                try ThisGuyShareVault.cancelUncommitted(owner, root: privateRoot, group: group)
+                            }
+                            menu.presentToast("Сопряжение отменено.")
+                        } catch { menu.presentToast("Не удалось отменить сопряжение.") }
+                    }))
+                    alert.addAction(UIAlertAction(title: "Закрыть", style: .cancel))
+                    menu.presentNative(alert)
+                    return
+                }
+                chosen = try ThisGuyShareStore.selection(in: privateRoot)?.group
+            } catch {
+                menu.presentToast("Не удалось проверить состояние сопряжения.")
+                return
+            }
+            if chosen == nil && ThisGuyShareStore.groupURL("group." + ThisGuyShareStore.base) != nil {
+                Queue.concurrentDefaultQueue().async {
+                    let result = ThisGuyShareStore.deviceCheck(accessGroup: BuildConfig.keychainAccessGroup(baseAppBundleId: ThisGuyShareStore.base))
+                    Queue.mainQueue().async {
+                        let text = "Общее хранилище подключено.\n\n\(result)\n\nТест проверяет только это приложение. Доступ других приложений к общей группе не исключён. База аккаунтов и её ключ доступны в группе."
+                        let report = UIAlertController(title: "Поделиться · Проверка защиты", message: text, preferredStyle: .alert)
+                        report.addAction(UIAlertAction(title: "OK", style: .default))
+                        menu.presentNative(report)
+                    }
+                }
+                return
+            }
+            let groups = ThisGuyShareStore.commonGroups()
+            guard let group = chosen ?? groups.first(where: { ThisGuyShareStore.groupURL($0) != nil }),
+                  groups.contains(group), let url = ThisGuyShareStore.groupURL(group) else {
+                menu.presentToast("Подпись не даёт Ghostgram и расширению общей группы.")
+                return
+            }
+            let alert = UIAlertController(title: "Защитить «Поделиться»?", message: "Сначала сверь код с расширением. После перезапуска Ghostgram зашифрует базы на копии. Понадобится место для копии и экспорта. Старые сборки не смогут открыть новое хранилище. Настройки и часть кэша могут оставаться видимыми другим приложениям общей группы.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+            alert.addAction(UIAlertAction(title: "Начать сопряжение", style: .default, handler: { _ in
+                do {
+                    try ThisGuyShareVault.begin(root: privateRoot, group: url, name: group)
+                    menu.presentToast("«Файлы» → «Поделиться» → Ghostgram. Запиши код и вернись сюда.")
+                } catch { menu.presentToast("Не удалось начать сопряжение. Проверь доступ к группе.") }
+            }))
+            menu.presentNative(alert)
+        }
+    }
     // Screens GGSettingsUI can not link itself (it sits below SettingsUI).
     GGSettingsUIEnvironment.shared.makeTelegramLanguageController = { context in
         return LocalizationListController(context: context)

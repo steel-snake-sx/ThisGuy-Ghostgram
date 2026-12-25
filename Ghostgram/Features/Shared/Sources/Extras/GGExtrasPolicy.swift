@@ -98,6 +98,14 @@ public enum GGExtrasPolicy {
 
     // MARK: Media
 
+    public static var combinesMediaViewer: Bool {
+        return GGExtrasSettings.combinedMediaViewer.value
+    }
+
+    public static var movesVideoControlsToFooter: Bool {
+        return GGExtrasSettings.videoControlsInFooter.value
+    }
+
     public static var forcesYouTubePictureInPicture: Bool {
         return GGExtrasSettings.youTubePictureInPicture.value
     }

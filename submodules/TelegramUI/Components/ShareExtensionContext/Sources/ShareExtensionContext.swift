@@ -100,6 +100,7 @@ public struct ShareRootControllerInitializationData {
     public let apiHash: String
     public let languagesCategory: String
     public let encryptionParameters: (Data, Data)
+    public var protectedShare = false
     public let appVersion: String
     public let bundleData: Data?
     public let useBetaFeatures: Bool
@@ -229,7 +230,9 @@ public class ShareRootControllerImpl {
             let rootPath = rootPathForBasePath(self.initializationData.appGroupPath)
             // GHOST: Ghostgram core and the shared part of the features, before any account opens (FOUNDATION_SPEC §2)
             ggShareExtensionDidStart(appGroupPath: self.initializationData.appGroupPath)
-            performAppGroupUpgrades(appGroupPath: self.initializationData.appGroupPath, rootPath: rootPath)
+            if self.initializationData.appBundleId != "io.github.thisguyinc.ghostgram" {
+                performAppGroupUpgrades(appGroupPath: self.initializationData.appGroupPath, rootPath: rootPath)
+            }
             
             EngineTempBox.initializeShared(basePath: rootPath, processType: "share", launchSpecificId: Int64.random(in: Int64.min ... Int64.max))
             
@@ -249,7 +252,7 @@ public class ShareRootControllerImpl {
                 return nil
             }, displayNotification: { _ in
                 
-            }, applicationInForeground: .single(false), applicationIsActive: .single(false), clearMessageNotifications: { _ in
+            }, applicationInForeground: .single(false), applicationIsActive: .single(false), clearMessageNotifications: { _, _ in
             }, pushIdleTimerExtension: {
                 return EmptyDisposable
             }, openSettings: {
@@ -268,7 +271,14 @@ public class ShareRootControllerImpl {
             }, forceOrientation: { _ in
             })
             
-            let accountManager: AccountManager<TelegramAccountManagerTypes> = setupAccountManager(basePath: rootPath + "/accounts-metadata", isTemporary: true, isReadOnly: false, useCaches: false, removeDatabaseOnError: false)
+            var parameters: EngineValueBoxEncryptionParameters?
+            if self.initializationData.protectedShare {
+                let bytes = self.initializationData.encryptionParameters
+                guard let key = EngineValueBoxEncryptionParameters.Key(data: bytes.0),
+                      let salt = EngineValueBoxEncryptionParameters.Salt(data: bytes.1) else { return }
+                parameters = EngineValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: key, salt: salt, protectedShare: true)
+            }
+            let accountManager: AccountManager<TelegramAccountManagerTypes> = setupAccountManager(basePath: rootPath + "/accounts-metadata", isTemporary: true, isReadOnly: false, useCaches: false, removeDatabaseOnError: false, encryptionParameters: parameters)
             // GHOST: Ghostgram's own requests follow the user's SOCKS5 proxy (GGNetwork, W1-1 bridge)
             ggCoreAttachProxySettings(accountManager: accountManager)
             initializeAccountManagement()
@@ -291,7 +301,10 @@ public class ShareRootControllerImpl {
                     }
                     semaphore.signal()
                 })
-                semaphore.wait()
+                guard semaphore.wait(timeout: .now() + 3.0) == .success else {
+                    self.getExtensionContext()?.cancelRequest(withError: NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut))
+                    return
+                }
                 
                 Logger.shared.logToFile = loggingSettings.logToFile
                 Logger.shared.logToConsole = loggingSettings.logToConsole
@@ -310,7 +323,10 @@ public class ShareRootControllerImpl {
                 initialPresentationDataAndSettings = value
                 semaphore.signal()
             })
-            semaphore.wait()
+            guard semaphore.wait(timeout: .now() + 3.0) == .success else {
+                self.getExtensionContext()?.cancelRequest(withError: NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut))
+                return
+            }
             
             let presentationDataPromise = Promise<PresentationData>()
             
@@ -433,6 +449,9 @@ public class ShareRootControllerImpl {
 
             let applicationInterface: Signal<(ShareControllerEnvironment, ShareControllerAccountContext, PostboxAccessChallengeData, [ShareControllerSwitchableAccount]), ShareAuthorizationError> = accountData
             |> castError(ShareAuthorizationError.self)
+            |> then(.fail(.unauthorized))
+            |> take(1)
+            |> timeout(12.0, queue: .mainQueue(), alternate: .fail(.unauthorized))
             |> mapToSignal { data -> Signal<(ShareControllerEnvironment, ShareControllerAccountContext, PostboxAccessChallengeData, [ShareControllerSwitchableAccount]), ShareAuthorizationError> in
                 let (environment, context, otherAccounts) = data
                 

@@ -24,7 +24,10 @@ public struct GGCoreEnvironment {
     /// `group.<main bundle id>`: the old app had the same bundle id.
     public let legacyAppGroupIdentifier: String?
 
-    public init(appGroupPath: String, process: GGProcessKind, legacyAppGroupIdentifier: String? = nil) {
+    public let privateSubscriptions: URL?
+
+    public init(appGroupPath: String, process: GGProcessKind, legacyAppGroupIdentifier: String? = nil, privateSubscriptions: URL? = nil) {
+        self.privateSubscriptions = privateSubscriptions
         self.appGroupPath = appGroupPath
         self.process = process
         self.legacyAppGroupIdentifier = legacyAppGroupIdentifier

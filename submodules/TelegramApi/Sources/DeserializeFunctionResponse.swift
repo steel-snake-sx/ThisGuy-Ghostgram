@@ -21,7 +21,14 @@ public final class FunctionDescription {
         if let stored = self.storedParameters {
             return stored
         }
-        let made = self.makeParameters?() ?? []
+        // Device registration parameters contain credentials and identifiers.
+        let made: [(String, ConstructorParameterDescription)]
+        switch self.name {
+        case "account.registerDevice", "account.unregisterDevice":
+            made = []
+        default:
+            made = self.makeParameters?() ?? []
+        }
         self.storedParameters = made
         return made
     }

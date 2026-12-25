@@ -1,0 +1,143 @@
+name: Build ThisGuy 3777 ARM64 Unsigned IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: Build number for the unsigned ARM64 IPA
+        type: string
+        required: false
+        default: '3777'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thisguy-3777-arm64
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    timeout-minutes: 345
+    env:
+      BUILD_NUMBER: ${{ inputs.build_number || '3777' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Validate build number, pinned toolchain, submodules, and tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,6}$ ]]; then
+            echo "Invalid build_number: $BUILD_NUMBER"
+            exit 1
+          fi
+          required=$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')
+          sudo xcode-select -s "/Applications/Xcode_${required}.app/Contents/Developer"
+          test "$(xcodebuild -version | awk 'NR==1 {print $2}')" = "$required"
+          git submodule status --recursive | awk '/^[-+U]/ {bad=1} END {exit bad}'
+
+          swiftc -warnings-as-errors submodules/TelegramUI/Sources/BarkChatLink.swift \
+            tools/ghostgram/tests/BarkChatLinkTests.swift -o "$RUNNER_TEMP/bark-link-tests"
+          "$RUNNER_TEMP/bark-link-tests"
+
+          swiftc -warnings-as-errors submodules/TelegramUI/Sources/ThisGuyShareStore.swift \
+            tools/ghostgram/tests/ThisGuyShareStoreTests.swift -o "$RUNNER_TEMP/share-store-tests"
+          "$RUNNER_TEMP/share-store-tests"
+
+          swiftc -warnings-as-errors submodules/TelegramUI/Sources/ThisGuyShareStore.swift \
+            submodules/TelegramUI/Sources/ThisGuyShareVault.swift \
+            submodules/TelegramCore/Sources/AccountManager/ShareMetadataCipher.swift \
+            tools/ghostgram/tests/ThisGuyShareVaultTests.swift -o "$RUNNER_TEMP/share-vault-tests"
+          "$RUNNER_TEMP/share-vault-tests"
+
+          swiftc -warnings-as-errors submodules/Postbox/Sources/FileSize.swift \
+            submodules/Postbox/Sources/MediaBoxFileCipher.swift \
+            submodules/Postbox/Sources/MediaBoxPlaintextRestoration.swift \
+            tools/ghostgram/tests/MediaBoxPlaintextRecoveryTests.swift -o "$RUNNER_TEMP/mediabox-recovery-tests"
+          "$RUNNER_TEMP/mediabox-recovery-tests"
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.5'
+          cache: false
+
+      - name: Build ARM64 VLESS Xray framework
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash Ghostgram/Features/Vless/Core/build-core.sh
+          test -s Ghostgram/Features/Vless/Core/build/ios_arm64/GGXrayCore.framework.zip
+
+      - name: Write neutral runtime-API configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          config = json.loads(Path("build-system/ghostgram-configuration.example.json").read_text())
+          config.update(
+              bundle_id="io.github.thisguyinc.ghostgram",
+              api_id="0",
+              api_hash="",
+              team_id="0000000000",
+          )
+          assert config["api_id"] == "0" and config["api_hash"] == ""
+          Path(os.environ["RUNNER_TEMP"], "runtime-configuration.json").write_text(json.dumps(config))
+          PY
+
+      - name: Apply patches and build unsigned ARM64 IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GG_BUILD_CONFIG="$RUNNER_TEMP/runtime-configuration.json"
+          trap 'rm -f -- "$GG_BUILD_CONFIG"' EXIT
+          GG_PATCHES_ONLY=1 bash build-system/GGBuild.sh
+          printf '\nbuild --curses=no --color=no --show_progress_rate_limit=15\n' >> .bazelrc
+          out="$RUNNER_TEMP/thisguy-release"
+          mkdir -p "$out"
+          python3 -u build-system/Make/Make.py build \
+            --configurationPath="$GG_BUILD_CONFIG" \
+            --configuration=release_arm64 \
+            --unsignedDeviceIPA \
+            --buildNumber="$BUILD_NUMBER" \
+            --outputBuildArtifactsPath="$out"
+
+          ipa="$out/ThisGuy-${BUILD_NUMBER}-ARM64-unsigned.ipa"
+          mv "$out/Telegram.ipa" "$ipa"
+          python3 tools/ghostgram/verify_independent_ipa.py "$ipa" \
+            --build "$BUILD_NUMBER" --with-bark-and-xray --with-vless-ui --with-share-store
+          bash Ghostgram/Features/Vless/Core/verify-core.sh "$ipa"
+          (cd "$out" && shasum -a 256 "ThisGuy-${BUILD_NUMBER}-ARM64-unsigned.ipa" > SHA256SUMS)
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          out = Path(os.environ["RUNNER_TEMP"], "thisguy-release")
+          build = int(os.environ["BUILD_NUMBER"])
+          manifest = {
+              "commit": os.environ["GITHUB_SHA"],
+              "build": build,
+              "ipa": f"ThisGuy-{build}-ARM64-unsigned.ipa",
+              "signed": False,
+              "runtime_api_setup": True,
+          }
+          (out / "BUILD-MANIFEST.json").write_text(json.dumps(manifest, indent=2))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thisguy-${{ inputs.build_number || '3777' }}-arm64-unsigned
+          path: |
+            ${{ runner.temp }}/thisguy-release/ThisGuy-${{ inputs.build_number || '3777' }}-ARM64-unsigned.ipa
+            ${{ runner.temp }}/thisguy-release/SHA256SUMS
+            ${{ runner.temp }}/thisguy-release/BUILD-MANIFEST.json
+          if-no-files-found: error
+          retention-days: 14

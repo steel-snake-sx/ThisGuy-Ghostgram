@@ -29,6 +29,7 @@ public final class VideoPlaybackControlsComponent: Component {
     let seek: (Bool) -> Void
     /// VoiceOver: the buttons' names (play, pause, back, forward); without them the controls are not read.
     let accessibilityStrings: PresentationStrings?
+    let isCompact: Bool
     
     public init(
         layoutParams: LayoutParams,
@@ -37,6 +38,7 @@ public final class VideoPlaybackControlsComponent: Component {
         displaySeekControls: Bool,
         togglePlayback: @escaping () -> Void,
         seek: @escaping (Bool) -> Void,
+        isCompact: Bool = false,
         accessibilityStrings: PresentationStrings? = nil
     ) {
         self.layoutParams = layoutParams
@@ -46,9 +48,11 @@ public final class VideoPlaybackControlsComponent: Component {
         self.togglePlayback = togglePlayback
         self.seek = seek
         self.accessibilityStrings = accessibilityStrings
+        self.isCompact = isCompact
     }
     
     public static func ==(lhs: VideoPlaybackControlsComponent, rhs: VideoPlaybackControlsComponent) -> Bool {
+        if lhs.isCompact != rhs.isCompact { return false }
         if lhs.layoutParams != rhs.layoutParams {
             return false
         }
@@ -200,7 +204,7 @@ public final class VideoPlaybackControlsComponent: Component {
             
             self.isUserInteractionEnabled = component.isVisible
             
-            let containerInset: CGFloat = 32.0
+            let containerInset: CGFloat = component.isCompact ? 0.0 : 32.0
             
             let size = CGSize(width: component.layoutParams.sideButtonSize * 2.0 + component.layoutParams.centerButtonSize + component.layoutParams.spacing * 2.0, height: component.layoutParams.centerButtonSize)
             
@@ -222,7 +226,7 @@ public final class VideoPlaybackControlsComponent: Component {
             transition.setFrame(view: self.leftButtonBackgroundView, frame: leftButtonFrame)
             self.leftButtonBackgroundView.update(size: leftButtonFrame.size, cornerRadius: leftButtonFrame.height * 0.5, isDark: true, tintColor: buttonsTintColor, isInteractive: true, isVisible: areSideButtonsVisible, transition: transition)
             transition.setFrame(view: self.leftIconView, frame: CGRect(origin: CGPoint(), size: leftButtonFrame.size))
-            self.leftIconView.update(size: leftButtonFrame.size)
+            self.leftIconView.update(size: leftButtonFrame.size, compact: component.isCompact)
             transition.setAlpha(view: self.leftIconView, alpha: areSideButtonsVisible ? 1.0 : 0.0)
             transition.setBlur(layer: self.leftIconView.layer, radius: areSideButtonsVisible ? 0.0 : 10.0)
             self.leftButtonBackgroundView.isUserInteractionEnabled = areSideButtonsVisible
@@ -230,7 +234,7 @@ public final class VideoPlaybackControlsComponent: Component {
             transition.setFrame(view: self.rightButtonBackgroundView, frame: rightButtonFrame)
             self.rightButtonBackgroundView.update(size: rightButtonFrame.size, cornerRadius: rightButtonFrame.height * 0.5, isDark: true, tintColor: buttonsTintColor, isInteractive: true, isVisible: areSideButtonsVisible, transition: transition)
             transition.setFrame(view: self.rightIconView, frame: CGRect(origin: CGPoint(), size: rightButtonFrame.size))
-            self.rightIconView.update(size: rightButtonFrame.size)
+            self.rightIconView.update(size: rightButtonFrame.size, compact: component.isCompact)
             transition.setAlpha(view: self.rightIconView, alpha: areSideButtonsVisible ? 1.0 : 0.0)
             transition.setBlur(layer: self.rightIconView.layer, radius: areSideButtonsVisible ? 0.0 : 10.0)
             self.rightButtonBackgroundView.isUserInteractionEnabled = areSideButtonsVisible
@@ -239,7 +243,7 @@ public final class VideoPlaybackControlsComponent: Component {
             self.centerButtonBackgroundView.update(size: centerButtonFrame.size, cornerRadius: centerButtonFrame.height * 0.5, isDark: true, tintColor: buttonsTintColor, isInteractive: true, isVisible: component.isVisible, transition: transition)
             
             let centerButtonIconNode: PlayPauseIconNode
-            let centerIconFactor: CGFloat = 0.9
+            let centerIconFactor: CGFloat = component.isCompact ? 0.84 : 0.9
             let centerButtonIconSize = CGSize(width: centerButtonFrame.width * centerIconFactor, height: centerButtonFrame.height * centerIconFactor)
             if let current = self.centerButtonIconNode, current.size == centerButtonIconSize {
                 centerButtonIconNode = current
@@ -254,7 +258,7 @@ public final class VideoPlaybackControlsComponent: Component {
                 self.centerButtonBackgroundView.contentView.addSubview(centerButtonIconNode.view)
                 centerButtonIconNode.enqueueState(component.isPlaying ? .pause : .play, animated: false)
             }
-            transition.setFrame(view: centerButtonIconNode.view, frame: centerButtonIconSize.centered(in: CGRect(origin: CGPoint(), size: centerButtonFrame.size)).offsetBy(dx: component.isPlaying ? 0.0 : 5.0, dy: 0.0))
+            transition.setFrame(view: centerButtonIconNode.view, frame: centerButtonIconSize.centered(in: CGRect(origin: CGPoint(), size: centerButtonFrame.size)).offsetBy(dx: component.isPlaying ? 0.0 : (component.isCompact ? 2.0 : 5.0), dy: 0.0))
             centerButtonIconNode.enqueueState(component.isPlaying ? .pause : .play, animated: !transition.animation.isImmediate && component.isVisible && !isVisibleChanged)
             transition.setAlpha(view: centerButtonIconNode.view, alpha: component.isVisible ? 1.0 : 0.0)
             transition.setBlur(layer: centerButtonIconNode.layer, radius: component.isVisible ? 0.0 : 10.0)
@@ -370,16 +374,16 @@ private final class PlaybackIconView: HighlightTrackingButton {
         fatalError("init(coder:) has not been implemented")
     }
     
-    func update(size: CGSize) {
+    func update(size: CGSize, compact: Bool = false) {
         if let image = self.backgroundIconView.image {
-            let factor: CGFloat = 1.4
+            let factor: CGFloat = compact ? 1.12 : 1.4
             self.backgroundIconView.frame = CGSize(width: floor(image.size.width * factor), height: floor(image.size.height * factor)).centered(in: CGRect(origin: CGPoint(), size: size))
         }
         
         let textSize = self.text.update(
             transition: .immediate,
             component: AnyComponent(MultilineTextComponent(
-                text: .plain(NSAttributedString(string: "15", font: Font.with(size: 16.0, design: .round, weight: .semibold, traits: []), textColor: .white))
+                text: .plain(NSAttributedString(string: "15", font: Font.with(size: compact ? 11.0 : 16.0, design: .round, weight: .semibold, traits: []), textColor: .white))
             )),
             environment: {},
             containerSize: size

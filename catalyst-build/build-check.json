@@ -1,7 +1,7 @@
 {
   "bundle_id": "org.example.TelegramCatalyst",
-  "api_id": "12345",
-  "api_hash": "00000000000000000000000000000000",
+  "api_id": "0",
+  "api_hash": "",
   "team_id": "EXAMPLE1234",
   "is_internal_build": "true",
   "is_appstore_build": "false",

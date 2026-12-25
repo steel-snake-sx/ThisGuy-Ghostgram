@@ -3,6 +3,9 @@
   "messageMenu.items.footer": "Перетащите пункт за ≡, чтобы поменять порядок. Нажмите на пункт, чтобы скрыть или показать его — пункты, которые нельзя скрыть, только переставляются. В меню появляются лишь пункты, подходящие к сообщению.",
   "messageMenu.items.header": "Меню сообщения",
   "messageMenu.items.resetText": "Вернутся порядок Telegram и все скрытые пункты.",
+  "messageMenu.json.copied": "JSON скопирован",
+  "messageMenu.json.copy": "Скопировать JSON",
+  "messageMenu.json.title": "JSON сообщения",
   "messageMenu.menu.custom": "Своё меню сообщения",
   "messageMenu.menu.customInfo": "Пункты Ghostgram, скрытые пункты и свой порядок",
   "messageMenu.menu.forwardWithoutAuthor": "Переслать без автора",
@@ -15,5 +18,9 @@
   "messageMenu.menu.restrict": "Ограничить",
   "messageMenu.menu.saveMedia": "Сохранить в галерею",
   "messageMenu.menu.saveToCloud": "Сохранить в Избранное",
+  "messageMenu.menu.selectFromAuthor": "Выбрать от автора",
+  "messageMenu.menu.selectFromAuthorInfo": "Выделять недавние сообщения того же автора в чате",
+  "messageMenu.menu.showJson": "Данные сообщения (JSON)",
+  "messageMenu.menu.showJsonInfo": "Просмотр метаданных сообщения в формате JSON",
   "messageMenu.savedToCloud": "Сохранено в Избранное"
 }

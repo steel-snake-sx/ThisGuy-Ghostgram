@@ -27,6 +27,7 @@ public final class GGVlessStore {
     }
 
     private var fileURL: URL? {
+        if let url = GGCore.environment?.privateSubscriptions { return url }
         guard let appGroupPath = GGCore.environment?.appGroupPath else {
             return nil
         }
@@ -84,25 +85,31 @@ public final class GGVlessStore {
         f(&value)
         let changed = value != self.snapshot
         self.snapshot = value
-        os_unfair_lock_unlock(&self.lock)
-        if !changed {
-            return
+        // Enqueue in mutation order. Concurrent refreshes must publish and persist the
+        // latest snapshot last. Never call subscribers while holding the store lock.
+        if changed {
+            let snapshot = value
+            self.queue.async {
+                self.promise.set(snapshot)
+                self.save(snapshot)
+            }
         }
-        self.promise.set(value)
+        os_unfair_lock_unlock(&self.lock)
+    }
+
+    private func save(_ value: [GGVlessSubscription]) {
         guard let url = self.fileURL else {
             return
         }
-        self.queue.async {
-            let file = FileFormat(version: 1, subscriptions: value.map { GGVlessLossy(value: $0) })
-            guard let data = try? JSONEncoder().encode(file) else {
-                return
-            }
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            do {
-                try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            } catch {
-                GGLog.warning("vless", "subscriptions file was not written")
-            }
+        let file = FileFormat(version: 1, subscriptions: value.map { GGVlessLossy(value: $0) })
+        guard let data = try? JSONEncoder().encode(file) else {
+            return
+        }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        do {
+            try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch {
+            GGLog.warning("vless", "subscriptions file was not written")
         }
     }
 }

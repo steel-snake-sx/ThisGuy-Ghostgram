@@ -99,6 +99,26 @@ final class GGSettingsStoreTests: XCTestCase {
         XCTAssertEqual(recorder.values, [1, 2, 3, 1])
     }
 
+    func testSchedulerTimestampsPersistWithoutInvalidatingPresentation() {
+        let setting = GGForegroundTaskScheduler.lastRunSetting
+        let recorder = GGSignalRecorder(GGSettingsStore.shared.revision)
+        let timestamps = GGSignalRecorder(setting.signal)
+        GGSettingsStore.shared.performBatch {
+            setting.set(["health": 10.0])
+            setting.set(["health": 20.0])
+        }
+        XCTAssertEqual(recorder.values.count, 1)
+        XCTAssertEqual(timestamps.values.last, ["health": 20.0])
+        GGTestSettings.toggle.set(true)
+        XCTAssertEqual(recorder.values.count, 2)
+        recorder.dispose()
+        timestamps.dispose()
+        GGSettingsStore.shared.flushSynchronously()
+        GGSettingsStore.shared.resetForTesting(environment: nil)
+        GGSettingsStore.shared.resetForTesting(environment: self.directory.environment())
+        XCTAssertEqual(setting.value, ["health": 20.0])
+    }
+
     func testRevisionGrowsOnEveryChange() {
         let recorder = GGSignalRecorder(GGSettingsStore.shared.revision)
         XCTAssertEqual(recorder.values.count, 1)

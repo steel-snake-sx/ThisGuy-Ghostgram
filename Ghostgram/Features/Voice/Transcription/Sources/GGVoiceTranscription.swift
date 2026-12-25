@@ -20,7 +20,7 @@ public enum GGVoiceTranscription {
 
     /// True → Apple Speech (`transcribeWithAppleSpeech`), false → `engine.messages.transcribeAudio`.
     public static func usesAppleSpeech(context: AccountContext) -> Bool {
-        return !context.isPremium
+        return !GGLocalPremiumHooks.hasRealServerPremium(accountPeerId: context.account.peerId, fallback: context.isPremium)
     }
 
     public static var wordBubblesEnabled: Bool {

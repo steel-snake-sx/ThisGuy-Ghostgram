@@ -117,6 +117,8 @@ final class AuthorizedApplicationContext {
     private let loggedOutDisposable = MetaDisposable()
     private let inAppNotificationSettingsDisposable = MetaDisposable()
     private let notificationMessagesDisposable = MetaDisposable()
+    private let otherAccountNotificationsDisposable = MetaDisposable()
+    private let otherAccountMessageListeners = MetaDisposable()
     private let termsOfServiceUpdatesDisposable = MetaDisposable()
     private let termsOfServiceProceedToBotDisposable = MetaDisposable()
     private let watchNavigateToMessageDisposable = MetaDisposable()
@@ -158,7 +160,7 @@ final class AuthorizedApplicationContext {
     private var showNewsTabDisposable: Disposable?
     private var enablePostboxTransactionsDiposable: Disposable?
     
-    init(sharedApplicationContext: SharedApplicationContext, mainWindow: Window1, context: AccountContextImpl, accountManager: AccountManager<TelegramAccountManagerTypes>, showCallsTab: Bool, reinitializedNotificationSettings: @escaping () -> Void) {
+    init(sharedApplicationContext: SharedApplicationContext, mainWindow: Window1, context: AccountContextImpl, accountManager: AccountManager<TelegramAccountManagerTypes>, showCallsTab: Bool, reinitializedNotificationSettings: @escaping () -> Void, openOtherAccountChat: @escaping (AccountRecordId, EngineMessage.Id, Int64?) -> Void) {
         self.sharedApplicationContext = sharedApplicationContext
         
         setupLegacyComponents(context: context)
@@ -364,6 +366,9 @@ final class AuthorizedApplicationContext {
                             return true
                         })
                     }
+                    guard !chatIsVisible else {
+                        return
+                    }
                     
                     let inAppNotificationSettings: InAppNotificationSettings
                     if let current = strongSelf.inAppNotificationSettings {
@@ -417,11 +422,7 @@ final class AuthorizedApplicationContext {
                                 }
                             }
                             
-                            if chatIsVisible {
-                                return
-                            }
-                            
-                            if firstMessage.restrictionReason(platform: "ios", contentSettings: strongSelf.context.currentContentSettings.with { $0 }) != nil {
+                             if firstMessage.restrictionReason(platform: "ios", contentSettings: strongSelf.context.currentContentSettings.with { $0 }) != nil {
                                 return
                             }
                             if let chatPeer = firstMessage.peers[firstMessage.id.peerId] {
@@ -526,6 +527,8 @@ final class AuthorizedApplicationContext {
                 }
             }
         }))
+
+        self.observeOtherAccountNotifications(openChat: openOtherAccountChat)
         
         self.termsOfServiceUpdatesDisposable.set((context.account.stateManager.termsOfServiceUpdate
         |> deliverOnMainQueue).start(next: { [weak self] termsOfServiceUpdate in
@@ -785,7 +788,7 @@ final class AuthorizedApplicationContext {
         self.removeNotificationsDisposable = (context.account.stateManager.appliedIncomingReadMessages
         |> deliverOnMainQueue).start(next: { [weak self] ids in
             if let strongSelf = self {
-                strongSelf.context.sharedContext.applicationBindings.clearMessageNotifications(ids)
+                strongSelf.context.sharedContext.applicationBindings.clearMessageNotifications(strongSelf.context.account.id.int64, ids)
             }
         })
        
@@ -861,6 +864,90 @@ final class AuthorizedApplicationContext {
         }
     }
     
+    private struct OtherAccountBanner {
+        let messages: [EngineRawMessage]
+        let threadData: EngineMessageHistoryThreadData?
+        let recipient: String?
+    }
+
+    private func observeOtherAccountNotifications(openChat: @escaping (AccountRecordId, EngineMessage.Id, Int64?) -> Void) {
+        let sharedContext = self.sharedApplicationContext.sharedContext
+        let currentAccountId = self.context.account.id
+        let enabled = sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.inAppNotificationSettings])
+        |> map { data -> Bool in
+            let settings = data.entries[ApplicationSpecificSharedDataKeys.inAppNotificationSettings]?.get(InAppNotificationSettings.self) ?? .defaultSettings
+            return settings.displayNotificationsFromAllAccounts && settings.displayPreviews
+        }
+        |> distinctUntilChanged
+        let availableAccounts = combineLatest(queue: .mainQueue(), sharedContext.activeAccountContexts, sharedContext.applicationBindings.applicationIsActive, enabled)
+        self.otherAccountNotificationsDisposable.set((availableAccounts
+        |> deliverOnMainQueue).start(next: { [weak self] accounts, active, enabled in
+            guard let self else {
+                return
+            }
+            guard active, enabled, accounts.primary?.account.id == currentAccountId, let appLock = sharedContext.appLockContext as? AppLockContextImpl else {
+                self.otherAccountMessageListeners.set(nil)
+                return
+            }
+
+            let listeners = DisposableSet()
+            for (id, source, _) in accounts.accounts where id != currentAccountId {
+                let bannerSignal = source.account.stateManager.notificationMessages
+                |> mapToSignal { batch -> Signal<[OtherAccountBanner], NoError> in
+                    return source.account.postbox.transaction { transaction in
+                        let recipient = transaction.getPeer(source.account.peerId).flatMap(EnginePeer.init).flatMap { peer -> String? in
+                            if let username = peer.addressName, !username.isEmpty {
+                                return username
+                            }
+                            let title = peer.debugDisplayTitle
+                            return title.isEmpty ? nil : title
+                        }
+                        return batch.compactMap { messages, _, shouldNotify, _ -> OtherAccountBanner? in
+                            guard shouldNotify, let message = messages.first else {
+                                return nil
+                            }
+                            let candidate = messagesForNotification(transaction: transaction, id: message.id, alwaysReturnMessage: false)
+                            guard candidate.notify, candidate.displayContents, !candidate.messages.isEmpty else {
+                                return nil
+                            }
+                            return OtherAccountBanner(messages: candidate.messages, threadData: candidate.threadData, recipient: recipient)
+                        }
+                    }
+                }
+                |> mapToSignal { banners in
+                    return appLock.isCurrentlyLocked
+                    |> take(1)
+                    |> map { locked in locked ? [] : banners }
+                }
+                |> deliverOnMainQueue
+                listeners.add(bannerSignal.start(next: { [weak self] banners in
+                    guard let self, UIApplication.shared.applicationState == .active else {
+                        return
+                    }
+                    let presentation = sharedContext.currentPresentationData.with { $0 }
+                    let contentSettings = source.currentContentSettings.with { $0 }
+                    for banner in banners {
+                        guard let message = banner.messages.first,
+                              message.restrictionReason(platform: "ios", contentSettings: contentSettings) == nil,
+                              let peer = message.peers[message.id.peerId],
+                              EnginePeer(peer).restrictionText(platform: "ios", contentSettings: contentSettings) == nil,
+                              !GGContentPrivacyHooks.hidesContent(accountId: id, peerId: message.id.peerId),
+                              GGNotificationFilter.inAppDecision(message: message, accountId: id) != .disabled else {
+                            continue
+                        }
+                        self.notificationController.enqueue(ChatMessageNotificationItem(context: source, strings: presentation.strings, dateTimeFormat: presentation.dateTimeFormat, nameDisplayOrder: presentation.nameDisplayOrder, messages: banner.messages, threadData: banner.threadData, recipientAccountName: banner.recipient, tapAction: {
+                            openChat(id, message.id, banner.threadData == nil ? nil : message.threadId)
+                            return false
+                        }, expandAction: nil))
+                    }
+                }))
+                // Use the existing foreground wakeup machinery for other accounts too.
+                listeners.add(sharedContext.setAccountUserInterfaceInUse(id))
+            }
+            self.otherAccountMessageListeners.set(listeners)
+        }))
+    }
+
     deinit {
         self.context.account.postbox.clearCaches()
         self.showNewsTabDisposable?.dispose()
@@ -869,6 +956,8 @@ final class AuthorizedApplicationContext {
         self.loggedOutDisposable.dispose()
         self.inAppNotificationSettingsDisposable.dispose()
         self.notificationMessagesDisposable.dispose()
+        self.otherAccountNotificationsDisposable.dispose()
+        self.otherAccountMessageListeners.dispose()
         self.termsOfServiceUpdatesDisposable.dispose()
         self.passcodeLockDisposable.dispose()
         self.passcodeStatusDisposable.dispose()

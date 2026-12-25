@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import BuildConfig
 import SwiftSignalKit
 import Postbox
 import Display
@@ -24,12 +25,16 @@ enum GGSecurityMenu {
     static let moreSection = GGMenuSectionID("security.chatProtection.more")
     static let passcodeOptionsSection = GGMenuSectionID("security.passcode.options")
     static let accountSettingsSection = GGMenuSectionID("security.accounts.settings")
+    static let telegramApiSection = GGMenuSectionID("security.accounts.api")
+    static let barkTab = GGMenuTabID("more.bark")
+    static let telegramApiTab = GGMenuTabID("security.telegramApi")
 
     static func register() {
         GGSecurityMenu.registerAccessGate()
         GGSecurityMenu.registerChatProtection()
         GGSecurityMenu.registerPasscode()
         GGSecurityMenu.registerAccounts()
+        GGSecurityMenu.registerCredentialsAndBark()
     }
 
     // MARK: Access
@@ -382,6 +387,14 @@ enum GGSecurityMenu {
             kind: .toggle(.global(GGSecuritySettings.accountsHeaderButton))
         ))
         GGMenuRegistry.register(GGMenuRow(
+            id: "security.accounts.collapsible",
+            section: main,
+            order: 200,
+            title: { GGStrings.Security.Accounts.collapsible },
+            subtitle: { GGStrings.Security.Accounts.collapsibleInfo },
+            kind: .toggle(.global(GGSecuritySettings.collapsibleAccounts))
+        ))
+        GGMenuRegistry.register(GGMenuRow(
             id: "security.accounts.copySettings",
             section: GGSecurityMenu.accountSettingsSection,
             order: 100,
@@ -392,5 +405,67 @@ enum GGSecurityMenu {
             }),
             searchKeywords: { [GGStrings.Security.AccountSettings.keywords] }
         ))
+    }
+
+    // MARK: Telegram API & Bark
+
+    private static func registerCredentialsAndBark() {
+        GGMenuRegistry.register(section: GGMenuSectionDescriptor(
+            id: GGSecurityMenu.telegramApiSection,
+            screen: .tab(.securityAccounts),
+            order: 500,
+            header: { GGStrings.Security.Api.sectionHeader },
+            footer: { _ in GGStrings.Security.Api.sectionFooter }
+        ))
+        GGMenuRegistry.register(
+            tab: GGMenuTabDescriptor(
+                id: GGSecurityMenu.telegramApiTab,
+                parent: .tab(.securityAccounts),
+                title: { GGStrings.Security.Api.title },
+                makeScreen: { context in
+                    return ggMakeTelegramApiController(context: context.context)
+                },
+                searchKeywords: { [GGStrings.Security.Api.keywords] }
+            ),
+            linkIn: GGSecurityMenu.telegramApiSection,
+            order: 100,
+            subtitle: { GGStrings.Security.Api.subtitle },
+            icon: .bundle("Chat/Context Menu/Lock"),
+            label: { _ in
+                let bundleId = Bundle.main.bundleIdentifier ?? ""
+                return BuildConfig.hasCustomApiCredentials(forBaseAppBundleId: bundleId) ? GGStrings.Security.Api.sourceCustom : GGStrings.Security.Api.sourceBuiltIn
+            }
+        )
+        GGMenuRegistry.register(GGMenuRow(
+            id: "settings.telegramApi",
+            section: .ghostgramSettingsData,
+            order: 75,
+            title: { GGStrings.Security.Api.title },
+            subtitle: { GGStrings.Security.Api.subtitle },
+            icon: .bundle("Chat/Context Menu/Lock"),
+            kind: .action({ menuContext in
+                menuContext.push(ggMakeTelegramApiController(context: menuContext.context))
+            }),
+            searchKeywords: { [GGStrings.Security.Api.keywords] }
+        ))
+
+        GGMenuRegistry.register(
+            tab: GGMenuTabDescriptor(
+                id: GGSecurityMenu.barkTab,
+                parent: .category(.more),
+                title: { GGStrings.Security.Bark.title },
+                makeScreen: { context in
+                    return ggMakeBarkSettingsController(context: context.context)
+                },
+                searchKeywords: { [GGStrings.Security.Bark.keywords] }
+            ),
+            linkIn: .moreTabs,
+            order: 150,
+            subtitle: { GGStrings.Security.Bark.subtitle },
+            icon: .bundle("Chat/Context Menu/SoundOn"),
+            label: { _ in
+                return GGBarkStore.shared.current().isConfigured ? GGStrings.Security.Bark.configured : GGStrings.Security.Bark.notConfigured
+            }
+        )
     }
 }

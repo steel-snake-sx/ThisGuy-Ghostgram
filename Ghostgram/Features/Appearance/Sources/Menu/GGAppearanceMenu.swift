@@ -37,7 +37,6 @@ enum GGAppearanceMenu {
     static let themeSnow = GGMenuSectionID("appearance.themeBackground.snow")
     // Sections of «Профиль и Настройки» (the «Настройки» part belongs to the interface feature).
     static let profileInfo = GGMenuSectionID("appearance.profileSettings.profile")
-    static let profileBackground = GGMenuSectionID("appearance.profileSettings.profileBackground")
     // The font tab.
     static let fontTab = GGMenuTabID("appearance.font")
     static let fontSystem = GGMenuSectionID("appearance.font.systemDesigns")
@@ -590,7 +589,5 @@ enum GGAppearanceMenu {
             order += 100
         }
 
-        GGMenuRegistry.register(section: GGMenuSectionDescriptor(id: GGAppearanceMenu.profileBackground, screen: .tab(tab), order: 400, header: { GGStrings.Appearance.Background.profileHeader }, footer: { _ in GGStrings.Appearance.Background.profileFooter }))
-        GGAppearanceMenu.registerBackgroundRows(kind: .profile, section: GGAppearanceMenu.profileBackground, idPrefix: "appearance.profileBackground")
     }
 }

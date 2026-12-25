@@ -157,7 +157,9 @@ public class EdgeEffectView: UIView {
         }
     }
     
-    public static func generateEdgeGradientData(baseHeight: CGFloat) -> VariableBlurEffect.Gradient {
+    // The sample table is independent of geometry. Reuse it across layout
+    // passes so resizing the edge only updates the height.
+    private static let edgeGradientSamples: (alpha: [CGFloat], positions: [CGFloat]) = {
         let gradientColors: [CGFloat] = [
             0.8470588235294118,
             0.8431372549019608,
@@ -346,10 +348,14 @@ public class EdgeEffectView: UIView {
             1.0,
         ]
         
+        return (gradientColors.map { $0 / gradientColorNorm }, gradientLocations)
+    }()
+
+    public static func generateEdgeGradientData(baseHeight: CGFloat) -> VariableBlurEffect.Gradient {
         return VariableBlurEffect.Gradient(
             height: baseHeight,
-            alpha: gradientColors.map { $0 / gradientColorNorm },
-            positions: gradientLocations
+            alpha: self.edgeGradientSamples.alpha,
+            positions: self.edgeGradientSamples.positions
         )
     }
     

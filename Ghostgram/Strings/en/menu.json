@@ -172,7 +172,7 @@
   "menu.tab.privacy.sendDelay": "Delayed Sending",
   "menu.tab.privacy.sendDelayInfo": "A pause before text and media are sent",
   "menu.tab.privacy.spoofing": "Visual Replacements",
-  "menu.tab.privacy.spoofingInfo": "Phone number and profile",
+  "menu.tab.privacy.spoofingInfo": "Device, geolocation, phone and profile",
   "menu.tab.security.accounts": "Accounts",
   "menu.tab.security.accountsInfo": "Accounts button in Chats, per-account settings",
   "menu.tab.security.chatProtection": "Chat Protection",

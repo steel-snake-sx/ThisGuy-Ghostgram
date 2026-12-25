@@ -51,6 +51,10 @@ final class MetadataTable: Table {
         self.valueBox.set(self.table, key: self.key(.MediaEncryptionKey), value: buffer)
     }
 
+    func removeMediaEncryptionKey() {
+        self.valueBox.remove(self.table, key: self.key(.MediaEncryptionKey), secure: true)
+    }
+
     func userVersion() -> Int32? {
         if let value = self.valueBox.get(self.table, key: self.key(.UserVersion)) {
             var version: Int32 = 0

@@ -23,6 +23,8 @@
   "vless.menu.hwid": "Отправлять ID установки",
   "vless.menu.hwidInfo": "Случайный ID для панелей, которые ограничивают число устройств. С устройством не связан",
   "vless.menu.keywords": "впн, прокси, vless, reality, подписка, сервер",
+  "vless.menu.localDns": "Системный DNS для прокси",
+  "vless.menu.localDnsInfo": "Резолвить адрес прокси через системный DNS вместо DoH (после перезапуска)",
   "vless.menu.noServer": "не выбран",
   "vless.menu.servers": "Серверы и подписки",
   "vless.menu.serversInfo": "Выбор сервера, пинг, обновление подписок",

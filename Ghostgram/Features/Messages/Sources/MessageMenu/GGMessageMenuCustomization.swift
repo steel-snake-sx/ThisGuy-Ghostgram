@@ -138,6 +138,48 @@ enum GGMessageMenuCustomization {
         if GGMessagesSettings.menuShowRestrict.value, let restrict = GGMessageMenuCustomization.restrictItem(messages: messages, context: accountContext, chatLocation: context.chatLocation) {
             result.append(GGMessageMenuEntry(position: .bottom, item: restrict))
         }
+        if GGMessagesSettings.menuSelectFromAuthor.value, messages.count == 1, let selectAction = context.selectMessages, let authorId = messages[0].author?.id {
+            let targetMessage = messages[0]
+            let peerId = targetMessage.id.peerId
+            let threadId = targetMessage.threadId
+            result.append(GGMessageMenuEntry(position: .bottom, item: .action(ContextMenuActionItem(id: AnyHashable("gg.selectFromAuthor"), text: GGStrings.MessageMenu.Menu.selectFromAuthor, icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/SelectAll"), color: theme.contextMenu.primaryColor)
+            }, action: { _, f in
+                f(.default)
+                let _ = (accountContext.account.postbox.transaction { transaction -> [MessageId] in
+                    var ids: [MessageId] = [targetMessage.id]
+                    let anchor = MessageIndex(id: targetMessage.id, timestamp: targetMessage.timestamp)
+                    let older = transaction.getMessages(peerId: peerId, namespace: Namespaces.Message.Cloud, from: anchor, includeFrom: false, to: MessageIndex.absoluteLowerBound(), limit: 150)
+                    let newer = transaction.getMessages(peerId: peerId, namespace: Namespaces.Message.Cloud, from: anchor, includeFrom: false, to: MessageIndex.absoluteUpperBound(), limit: 150)
+                    for item in older + newer where item.id != targetMessage.id && item.author?.id == authorId {
+                        if let threadId, item.threadId != threadId {
+                            continue
+                        }
+                        if !ids.contains(item.id) {
+                            ids.append(item.id)
+                        }
+                        if ids.count >= 200 {
+                            break
+                        }
+                    }
+                    return ids
+                }
+                |> deliverOnMainQueue).start(next: { ids in
+                    selectAction(ids)
+                })
+            }))))
+        }
+        if GGMessagesSettings.menuShowJson.value, let message = messages.first {
+            result.append(GGMessageMenuEntry(position: .bottom, item: .action(ContextMenuActionItem(id: AnyHashable("gg.showJson"), text: GGStrings.MessageMenu.Menu.showJson, icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/FormatCode"), color: theme.contextMenu.primaryColor)
+            }, action: { _, f in
+                f(.default)
+                guard let navigationController = accountContext.sharedContext.mainWindow?.viewController as? NavigationController else {
+                    return
+                }
+                navigationController.pushViewController(ggMakeMessageJsonController(context: accountContext, message: message))
+            }))))
+        }
         return result
     }
 

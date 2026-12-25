@@ -3,6 +3,9 @@
   "messageMenu.items.footer": "اسحب العنصر من ≡ لتغيير الترتيب. اضغط على العنصر لإخفائه أو إظهاره — العناصر التي لا يمكن إخفاؤها تُنقل فقط. تظهر في القائمة العناصر المناسبة للرسالة فقط.",
   "messageMenu.items.header": "قائمة الرسالة",
   "messageMenu.items.resetText": "سيعود ترتيب Telegram وجميع العناصر المخفية.",
+  "messageMenu.json.copied": "تم نسخ JSON",
+  "messageMenu.json.copy": "نسخ JSON",
+  "messageMenu.json.title": "بيانات الرسالة JSON",
   "messageMenu.menu.custom": "قائمة رسالة مخصّصة",
   "messageMenu.menu.customInfo": "عناصر Ghostgram والعناصر المخفية وترتيبك الخاص",
   "messageMenu.menu.forwardWithoutAuthor": "إعادة توجيه بدون المرسل",
@@ -15,5 +18,9 @@
   "messageMenu.menu.restrict": "تقييد",
   "messageMenu.menu.saveMedia": "حفظ في الصور",
   "messageMenu.menu.saveToCloud": "حفظ في الرسائل المحفوظة",
+  "messageMenu.menu.selectFromAuthor": "تحديد رسائل المرسل",
+  "messageMenu.menu.selectFromAuthorInfo": "تحديد الرسائل الأخيرة لنفس المرسل في الدردشة",
+  "messageMenu.menu.showJson": "تفاصيل الرسالة (JSON)",
+  "messageMenu.menu.showJsonInfo": "عرض بيانات الرسالة الوصفية بصيغة JSON",
   "messageMenu.savedToCloud": "تم الحفظ في الرسائل المحفوظة"
 }

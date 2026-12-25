@@ -1,3 +1,4 @@
+import GGCore
 import Foundation
 import UIKit
 import UserNotifications
@@ -1950,7 +1951,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
         #else
         sandbox = false
         #endif
-        
+
         let settings = self.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.inAppNotificationSettings])
         |> map { sharedData -> (allAccounts: Bool, includeMuted: Bool) in
             let settings = sharedData.entries[ApplicationSpecificSharedDataKeys.inAppNotificationSettings]?.get(InAppNotificationSettings.self) ?? InAppNotificationSettings.defaultSettings
@@ -1965,7 +1966,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
             }
             return true
         })
-        
+
         let updatedApsToken = self.apsNotificationToken |> distinctUntilChanged(isEqual: { $0 == $1 })
         self.registeredNotificationTokensDisposable.set((combineLatest(
             queue: .mainQueue(),
@@ -1979,10 +1980,10 @@ public final class SharedAccountContextImpl: SharedAccountContext {
             var appliedVoipList: [Signal<Never, NoError>] = []
             var activeProductionUserIds = activeAccounts.map({ $0.1 }).filter({ !$0.account.testingEnvironment }).map({ $0.account.peerId.id })
             var activeTestingUserIds = activeAccounts.map({ $0.1 }).filter({ $0.account.testingEnvironment }).map({ $0.account.peerId.id })
-            
+
             let allProductionUserIds = activeProductionUserIds
             let allTestingUserIds = activeTestingUserIds
-            
+
             if !settings.allAccounts {
                 if let primary = primary {
                     if !primary.account.testingEnvironment {
@@ -1997,11 +1998,11 @@ public final class SharedAccountContextImpl: SharedAccountContext {
                     activeTestingUserIds = []
                 }
             }
-            
+
             for (_, account, _) in activeAccounts {
                 let appliedAps: Signal<Bool, NoError>
                 let appliedVoip: Signal<Never, NoError>
-                
+
                 if !activeProductionUserIds.contains(account.account.peerId.id) && !activeTestingUserIds.contains(account.account.peerId.id) {
                     if let apsNotificationToken {
                         appliedAps = account.engine.accountData.unregisterNotificationToken(token: apsNotificationToken, type: .aps(encrypt: false), otherAccountUserIds: (account.account.testingEnvironment ? allTestingUserIds : allProductionUserIds).filter({ $0 != account.account.peerId.id }))
@@ -2011,7 +2012,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
                     } else {
                         appliedAps = .single(true)
                     }
-                    
+
                     appliedVoip = self.voipNotificationToken
                     |> distinctUntilChanged(isEqual: { $0 == $1 })
                     |> mapToSignal { token -> Signal<Never, NoError> in
@@ -2036,18 +2037,18 @@ public final class SharedAccountContextImpl: SharedAccountContext {
                         |> ignoreValues
                     }
                 }
-                
+
                 appliedApsList.append(Signal<Bool?, NoError>.single(nil) |> then(appliedAps |> map(Optional.init)))
                 appliedVoipList.append(appliedVoip)
             }
-            
+
             let allApsSuccess = combineLatest(appliedApsList)
             |> map { values -> Bool in
                 return !values.contains(false)
             }
-            
+
             let allVoipSuccess = combineLatest(appliedVoipList)
-            
+
             return combineLatest(
                 allApsSuccess,
                 Signal<Void, NoError>.single(Void())
@@ -2069,13 +2070,13 @@ public final class SharedAccountContextImpl: SharedAccountContext {
             if !allApsSuccess {
                 if self.invalidatedApsToken != apsToken {
                     self.invalidatedApsToken = apsToken
-                    
+
                     appDelegate.requestNotificationTokenInvalidation()
                 }
             }
         }))
     }
-    
+
     public func beginNewAuth(testingEnvironment: Bool) {
         let _ = self.accountManager.transaction({ transaction -> Void in
             let _ = transaction.createAuth([.environment(AccountEnvironmentAttribute(environment: testingEnvironment ? .test : .production))])

@@ -130,6 +130,8 @@ enum GGMessagesMenu {
         // The items themselves (show / hide, order by ≡) are a screen of their own since OWN1108-B item 12:
         // the row «Пункты меню» right below is GGInterface's (it owns the reorderable list).
         GGMenuRegistry.register(toggle("messageMenu.custom", section: main, order: 100, setting: GGMessagesSettings.customMessageMenu, title: { GGStrings.MessageMenu.Menu.custom }, subtitle: { GGStrings.MessageMenu.Menu.customInfo }))
+        GGMenuRegistry.register(toggle("messageMenu.selectFromAuthor.v2", section: main, order: 200, setting: GGMessagesSettings.menuSelectFromAuthor, title: { GGStrings.MessageMenu.Menu.selectFromAuthor }, subtitle: { GGStrings.MessageMenu.Menu.selectFromAuthorInfo }, isVisible: { _ in GGMessagesSettings.customMessageMenu.value }))
+        GGMenuRegistry.register(toggle("messageMenu.showJson.v2", section: main, order: 250, setting: GGMessagesSettings.menuShowJson, title: { GGStrings.MessageMenu.Menu.showJson }, subtitle: { GGStrings.MessageMenu.Menu.showJsonInfo }, isVisible: { _ in GGMessagesSettings.customMessageMenu.value }))
 
         GGMenuRegistry.register(section: GGMenuSectionDescriptor(id: GGMessagesMenu.gesturesSection, screen: .tab(.messagesMenuGestures), order: 300, header: { GGStrings.Gestures.Menu.header }))
         GGMenuRegistry.register(toggle("gestures.doubleTapToEdit", section: GGMessagesMenu.gesturesSection, order: 100, setting: GGMessagesSettings.doubleTapToEdit, title: { GGStrings.Gestures.Menu.doubleTapToEdit }, subtitle: { GGStrings.Gestures.Menu.doubleTapToEditInfo }))

@@ -31,6 +31,10 @@ public enum GGSecuritySettings {
     public static let accountSwitchAuth = GGSetting<Bool>("security.accountSwitchAuth", default: false)
     /// The next account's avatar in the «Чаты» header: tap — switch, long press — the accounts menu.
     public static let accountsHeaderButton = GGSetting<Bool>("security.accounts.headerButton", default: false)
+    /// Collapse the account list inside Telegram's Settings tab.
+    public static let collapsibleAccounts = GGSetting<Bool>("security.accounts.collapsible.v2", default: false)
+    /// Current collapsed state for Settings accounts list.
+    public static let accountsCollapsed = GGSetting<Bool>("security.accounts.collapsed.v2", default: true, flags: [.noExport])
 
     // MARK: Screenshots
 
@@ -56,6 +60,8 @@ public enum GGSecuritySettings {
         let _ = GGSecuritySettings.secretFolderProtectChats
         let _ = GGSecuritySettings.accountSwitchAuth
         let _ = GGSecuritySettings.accountsHeaderButton
+        let _ = GGSecuritySettings.collapsibleAccounts
+        let _ = GGSecuritySettings.accountsCollapsed
         let _ = GGSecuritySettings.screenshotPrivacy
         let _ = GGSecuritySettings.screenshotPrivacyChatList
         let _ = GGSecuritySettings.passcodeLockOnLaunch

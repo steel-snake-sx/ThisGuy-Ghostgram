@@ -1,7 +1,7 @@
 {
-	"bundle_id": "org.ghostgram.app",
-	"api_id": "<api_id из my.telegram.org>",
-	"api_hash": "<api_hash из my.telegram.org>",
+	"bundle_id": "io.github.thisguyinc.ghostgram",
+	"api_id": "0",
+	"api_hash": "",
 	"team_id": "<Apple Team ID>",
 	"app_center_id": "0",
 	"is_internal_build": "false",

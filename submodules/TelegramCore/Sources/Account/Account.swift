@@ -1071,6 +1071,12 @@ public func masterNotificationsKey(account: Account, ignoreDisabled: Bool) -> Si
     }
 }
 
+/// Read the same existing key inside the extension's metadata transaction.
+/// Never generate a secret or modify account state from a push.
+public func existingMasterNotificationsKey(transaction: Transaction) -> MasterNotificationKey? {
+    return masterNotificationsKey(transaction: transaction, createIfNotExists: false)
+}
+
 public func existingMasterNotificationsKey(postbox: Postbox) -> Signal<MasterNotificationKey?, NoError> {
     let value = Atomic<MasterNotificationKey?>(value: nil)
     return masterNotificationsKey(masterNotificationKeyValue: value, postbox: postbox, ignoreDisabled: true, createIfNotExists: false)
@@ -1689,7 +1695,9 @@ public class Account {
             })
         }
         
+        let publishLegacyNotificationKey = !accountManager.protectsShare
         let _ = masterNotificationsKey(masterNotificationKeyValue: self.masterNotificationKey, postbox: self.postbox, ignoreDisabled: false, createIfNotExists: true).start(next: { key in
+            guard publishLegacyNotificationKey else { return }
             let encoder = JSONEncoder()
             if let data = try? encoder.encode(key) {
                 let _ = try? data.write(to: URL(fileURLWithPath: "\(basePath)/notificationsKey"))

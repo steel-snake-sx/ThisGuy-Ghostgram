@@ -8,7 +8,7 @@ swift_library(
     module_name = "GGProfileExport",
     srcs = glob([
         "Sources/**/*.swift",
-    ]),
+    ], exclude = ["Sources/NickBadge/**/*.swift"]),
     copts = [
         "-warnings-as-errors",
     ],
@@ -17,7 +17,6 @@ swift_library(
         "//Ghostgram/GGHooks:GGHooks",
         "//Ghostgram/GGSettingsUI:GGSettingsUI",
         "//Ghostgram/Features/Shared:GGFeaturesShared",
-        ":GGNickBadgeSlot",
         "//submodules/SSignalKit/SwiftSignalKit:SwiftSignalKit",
         "//submodules/Postbox:Postbox",
         "//submodules/TelegramCore:TelegramCore",

@@ -85,6 +85,7 @@ private final class LegacyICloudFileController: LegacyController, UIDocumentPick
     }
     
     func pickerPresentationRequested(_ picker: UIViewController) {
+        Logger.shared.log("FileImport", "picker_presenting")
         self.pickerPresentation.presentationRequested(picker: picker)
         
         // The picker's presentation can be cancelled while UIKit holds it back (a Files app locked with Face ID
@@ -104,6 +105,7 @@ private final class LegacyICloudFileController: LegacyController, UIDocumentPick
     }
     
     func pickerDidDisappear() {
+        Logger.shared.log("FileImport", "picker_disappeared")
         self.pickerPresentation.pickerDidDisappear()
     }
     
@@ -192,7 +194,10 @@ public func legacyICloudFilePicker(theme: PresentationTheme, mode: LegacyICloudF
         }
     }
     
+    var didDismiss = false
     dismissImpl = { [weak legacyController] in
+        guard !didDismiss else { return }
+        didDismiss = true
         if let legacyController = legacyController {
             legacyController.dismiss()
         }

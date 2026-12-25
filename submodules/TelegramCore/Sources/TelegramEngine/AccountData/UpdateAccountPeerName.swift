@@ -130,6 +130,13 @@ func _internal_updateNameColorAndEmoji(account: Account, nameColor: UpdateNameCo
         flagsProfile |= 1 << 1
     }
     let inputProfileColor = Api.PeerColor.peerColor(.init(flags: flagsProfile, color: profileColor?.rawValue, backgroundEmojiId: profileBackgroundEmojiId))
+    if !GGLocalPremiumHooks.hasRealServerPremium(accountPeerId: account.peerId, fallback: false) {
+        for handler in GGLocalPremiumHooks.interceptUpdateNameColor.handlers {
+            if handler(account, nameColorValue, backgroundEmojiIdValue, profileColor, profileBackgroundEmojiId) {
+                return .complete()
+            }
+        }
+    }
     return postbox.transaction { transaction -> Bool in
         return transaction.getPeer(peerId) is TelegramUser
     }

@@ -2048,7 +2048,26 @@ public func openPostbox(basePath: String, seedConfiguration: SeedConfiguration, 
                 let endTime = CFAbsoluteTimeGetCurrent()
                 postboxLog("Postbox load took \((endTime - startTime) * 1000.0) ms")
                 
-                let mediaEncryptionKey = postboxMediaEncryptionKey(metadataTable: metadataTable, valueBox: valueBox, canCreate: isMainProcess && !isReadOnly && !isTemporary && !useCopy)
+                let ownsMedia = isMainProcess && !isReadOnly && !isTemporary && !useCopy
+                let mediaEncryptionKey: MediaBoxEncryptionKey?
+                if encryptionParameters.protectedShare && ownsMedia && !MediaBox.encryptsNewMediaByDefault {
+                    let mediaPath = basePath + "/media"
+                    if let existingKey = metadataTable.mediaEncryptionKey() {
+                        if MediaBox.restorePlaintextFiles(basePath: mediaPath, key: existingKey).failed == 0 {
+                            valueBox.begin()
+                            metadataTable.removeMediaEncryptionKey()
+                            valueBox.commit()
+                            mediaEncryptionKey = nil
+                        } else {
+                            mediaEncryptionKey = existingKey
+                        }
+                    } else {
+                        _ = unlink(mediaPath + "/" + MediaBoxEncryption.configuredMarkerName)
+                        mediaEncryptionKey = nil
+                    }
+                } else {
+                    mediaEncryptionKey = postboxMediaEncryptionKey(metadataTable: metadataTable, valueBox: valueBox, canCreate: ownsMedia)
+                }
                 
                 subscriber.putNext(.postbox(Postbox(queue: queue, basePath: basePath, seedConfiguration: seedConfiguration, valueBox: valueBox, timestampForAbsoluteTimeBasedOperations: timestampForAbsoluteTimeBasedOperations, isMainProcess: isMainProcess, isTemporary: isTemporary, tempDir: tempDir, useCaches: useCaches, mediaEncryptionKey: mediaEncryptionKey)))
 

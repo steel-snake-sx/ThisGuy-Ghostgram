@@ -17,6 +17,7 @@ swift_library(
         # GHOST: imported directly by SettingsUI files the features own (W2-3 translation, W2-5 icon names)
         "//Ghostgram/GGCore:GGCore",
         "//Ghostgram/Features/Shared:GGFeaturesShared",
+        "//Ghostgram/Features/Vless:GGVless",
         # GHOST: the own number as features show it on the change-number screen (W3-5)
         "//Ghostgram/GGHooks:GGHooks",
         "//submodules/SSignalKit/SwiftSignalKit:SwiftSignalKit",

@@ -180,7 +180,6 @@ class DefaultIntentHandler: INExtension, INSendMessageIntentHandling, INSearchFo
         let baseAppBundleId = String(appBundleIdentifier[..<lastDotRange.lowerBound])
         let buildConfig = BuildConfig(baseAppBundleId: baseAppBundleId)
         
-        let apiId: Int32 = buildConfig.apiId
         let apiHash: String = buildConfig.apiHash
         let languagesCategory = "ios"
         
@@ -191,6 +190,8 @@ class DefaultIntentHandler: INExtension, INSendMessageIntentHandling, INSearchFo
             return
         }
         
+        let apiId = BuildConfig.effectiveApiId(forSharedContainerPath: environment.appGroupUrl.path, fallback: 0)
+        guard apiId > 0 else { return }
         self.appGroupUrl = environment.appGroupUrl
         ggSiriIntentsDidStart(appGroupPath: environment.appGroupUrl.path) // GHOST: Ghostgram core and the shared part of the features (ghost mode for Siri reads), before any account opens
         

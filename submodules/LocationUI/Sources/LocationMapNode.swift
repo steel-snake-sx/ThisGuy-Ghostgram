@@ -3,6 +3,7 @@ import UIKit
 import AsyncDisplayKit
 import Display
 import SwiftSignalKit
+import DeviceLocationManager
 import MapKit
 
 private let pinOffset = CGPoint(x: 0.0, y: 33.0)
@@ -376,7 +377,7 @@ public final class LocationMapNode: ASDisplayNode, MKMapViewDelegateTarget {
         mapView.delegate = delegateImpl
         mapView.mapType = self.mapMode.mapType
         mapView.isRotateEnabled = self.isRotateEnabled
-        mapView.showsUserLocation = true
+        mapView.showsUserLocation = DeviceLocationManager.spoofProvider?() == nil
         mapView.pointOfInterestFilter = .excludingAll
         mapView.showsCompass = false
         mapView.customHitTest = { [weak self] point in
@@ -563,6 +564,9 @@ public final class LocationMapNode: ASDisplayNode, MKMapViewDelegateTarget {
     }
     
     public func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
+        if DeviceLocationManager.spoofProvider?() != nil {
+            return
+        }
         guard let location = userLocation.location else {
             return
         }
@@ -571,6 +575,10 @@ public final class LocationMapNode: ASDisplayNode, MKMapViewDelegateTarget {
     }
     
     public func mapView(_ mapView: MKMapView, didFailToLocateUserWithError error: Error) {
+        if let spoof = DeviceLocationManager.spoofProvider?() {
+            self.locationPromise.set(.single(spoof.makeLocation().0))
+            return
+        }
         self.locationPromise.set(.single(nil))
     }
     
@@ -689,6 +697,9 @@ public final class LocationMapNode: ASDisplayNode, MKMapViewDelegateTarget {
     }
     
     public var currentUserLocation: CLLocation? {
+        if let spoof = DeviceLocationManager.spoofProvider?() {
+            return spoof.makeLocation().0
+        }
         return self.mapView?.userLocation.location
     }
     

@@ -330,4 +330,30 @@ extension MediaBox {
         }
         return true
     }
+
+    @discardableResult
+    public static func restorePlaintextFiles(basePath: String, key: MediaBoxEncryptionKey) -> MediaBoxPlaintextRestorationResult {
+        return MediaBoxPlaintextRestoration.restore(basePath: basePath, key: key, partialRanges: { (metaPath: String) -> [Range<Int64>]? in
+            let manager = MediaBoxFileManager(queue: nil)
+            guard let map = withExtendedLifetime(manager, { try? MediaBoxFileMap.read(manager: manager, path: metaPath) }) else {
+                return nil
+            }
+            return Array(map.ranges.ranges)
+        })
+    }
+
+    @discardableResult
+    public func restorePlaintextFilesAndDeactivate(key: MediaBoxEncryptionKey) -> Bool {
+        let result = MediaBox.restorePlaintextFiles(basePath: self.basePath, key: key)
+        if result.failed == 0 {
+            self.encryption.deactivate()
+            return true
+        } else {
+            self.encryption.keyProvider = {
+                return key
+            }
+            self.encryption.encryptsWrites = false
+            return false
+        }
+    }
 }

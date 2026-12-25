@@ -3,6 +3,9 @@
   "messageMenu.items.footer": "Drag an item by ≡ to change the order. Tap an item to hide or show it — items that can't be hidden can only be moved. The menu shows only the items that fit the message.",
   "messageMenu.items.header": "Message Menu",
   "messageMenu.items.resetText": "Telegram's order and every hidden item will come back.",
+  "messageMenu.json.copied": "JSON copied",
+  "messageMenu.json.copy": "Copy JSON",
+  "messageMenu.json.title": "Message JSON",
   "messageMenu.menu.custom": "Custom message menu",
   "messageMenu.menu.customInfo": "Ghostgram's items, hidden items and your own order",
   "messageMenu.menu.forwardWithoutAuthor": "Forward without author",
@@ -15,5 +18,9 @@
   "messageMenu.menu.restrict": "Restrict",
   "messageMenu.menu.saveMedia": "Save to Photos",
   "messageMenu.menu.saveToCloud": "Save to Saved Messages",
+  "messageMenu.menu.selectFromAuthor": "Select from author",
+  "messageMenu.menu.selectFromAuthorInfo": "Add action to select recent messages by the same author",
+  "messageMenu.menu.showJson": "Message details (JSON)",
+  "messageMenu.menu.showJsonInfo": "Inspect message metadata as formatted JSON",
   "messageMenu.savedToCloud": "Saved to Saved Messages"
 }

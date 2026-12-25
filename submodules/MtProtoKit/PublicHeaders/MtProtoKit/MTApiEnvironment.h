@@ -71,6 +71,7 @@
 @property (nonatomic, strong, readonly) NSString * _Nullable apiInitializationHash;
 
 @property (nonatomic) bool disableUpdates;
+@property (nonatomic) bool useSystemDnsForProxy;
 @property (nonatomic) NSData * _Nullable tcpPayloadPrefix;
 @property (nonatomic) NSDictionary * _Nullable datacenterAddressOverrides;
 @property (nonatomic) NSString * _Nullable accessHostOverride;
@@ -84,6 +85,9 @@
 - (MTApiEnvironment * _Nonnull)withUpdatedSocksProxySettings:(MTSocksProxySettings * _Nullable)socksProxySettings;
 - (MTApiEnvironment * _Nonnull)withUpdatedNetworkSettings:(MTNetworkSettings * _Nullable)networkSettings;
 - (MTApiEnvironment * _Nonnull)withUpdatedSystemCode:(NSData * _Nullable)systemCode;
+- (MTApiEnvironment * _Nonnull)withUpdatedSystemVersion:(NSString * _Nullable)systemVersion;
+- (MTApiEnvironment * _Nonnull)withUpdatedSystemLangCode:(NSString * _Nullable)systemLangCode;
+- (MTApiEnvironment * _Nonnull)withUpdatedUseSystemDnsForProxy:(bool)useSystemDnsForProxy;
 
 -(id _Nonnull)initWithDeviceModelName:(NSString * _Nullable)deviceModelName;
 

@@ -46,10 +46,15 @@ public enum GGEmptyNotifications {
         return content
     }
 
-    /// Removes the placeholders in Notification Center. With `waitingFor`, polls every 0.1 s (up to
-    /// `attempts` times) until that request has been delivered: right after `contentHandler` it is not
-    /// there yet, and an older placeholder found first must not end the wait.
-    public static func removeDelivered(waitingFor requestIdentifier: String? = nil, attempts: Int = 30) {
+    /// Keep the early delivery checks and the same 2.9 s window, then back off.
+    /// A different placeholder must not end this request's wait.
+    private static let retryDelays: [TimeInterval] = [0.1, 0.1, 0.1, 0.2, 0.4, 0.5, 0.5, 0.5, 0.5]
+
+    public static func removeDelivered(waitingFor requestIdentifier: String? = nil) {
+        removeDelivered(waitingFor: requestIdentifier, attempt: 0)
+    }
+
+    private static func removeDelivered(waitingFor requestIdentifier: String?, attempt: Int) {
         UNUserNotificationCenter.current().getDeliveredNotifications(completionHandler: { notifications in
             var identifiers: [String] = []
             var foundRequest = requestIdentifier == nil
@@ -62,9 +67,9 @@ public enum GGEmptyNotifications {
             if !identifiers.isEmpty {
                 UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
             }
-            if !foundRequest && attempts > 1 {
-                GGEmptyNotifications.queue.asyncAfter(deadline: .now() + 0.1, execute: {
-                    GGEmptyNotifications.removeDelivered(waitingFor: requestIdentifier, attempts: attempts - 1)
+            if !foundRequest && attempt < retryDelays.count {
+                GGEmptyNotifications.queue.asyncAfter(deadline: .now() + retryDelays[attempt], execute: {
+                    GGEmptyNotifications.removeDelivered(waitingFor: requestIdentifier, attempt: attempt + 1)
                 })
             }
         })

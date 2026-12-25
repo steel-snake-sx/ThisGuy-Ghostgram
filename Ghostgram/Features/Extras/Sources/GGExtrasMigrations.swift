@@ -22,6 +22,24 @@ enum GGExtrasMigrations {
                 legacy.removeLegacyKey("forceSystemSharing")
             }
         }
+        GGMigrations.registerGlobal(id: "extras.videoGallery.v1") { legacy in
+            if let value = legacy.bool("videoControlsInFooter") {
+                GGExtrasSettings.videoControlsInFooter.set(value)
+                legacy.removeLegacyKey("videoControlsInFooter")
+            }
+            if let value = legacy.bool("combinedMediaViewer") {
+                GGExtrasSettings.combinedMediaViewer.set(value)
+                legacy.removeLegacyKey("combinedMediaViewer")
+            }
+        }
+        GGMigrations.registerGlobal(id: "extras.notificationAccountName.v1") { legacy in
+            if let hide = legacy.bool("hideAccountInNotifications") {
+                if GGExtrasSettings.hideAccountInNotifications.isDefault {
+                    GGExtrasSettings.hideAccountInNotifications.set(hide)
+                }
+                legacy.removeLegacyKey("hideAccountInNotifications")
+            }
+        }
         // «Скрыть поиск в таббаре» removed (owner, 2026-10-28): nothing in this Telegram puts the
         // search button next to the tab bar, the switch did nothing. Its stored value goes too.
         GGMigrations.registerGlobal(id: "extras.hideTabBarSearch.removed.v1") { _ in

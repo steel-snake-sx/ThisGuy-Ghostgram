@@ -11,6 +11,8 @@ import GGSettingsUI
 
 /// Entry point of the GGNetworkSpoof feature module («Приватность › Подмены»). Owner: W3-5.
 public enum GGNetworkSpoofModule {
+    static let deviceTab = GGMenuTabID("networkSpoof.device")
+    static let geoTab = GGMenuTabID("networkSpoof.geo")
     static let phoneTab = GGMenuTabID("networkSpoof.phone")
     static let profilesTab = GGMenuTabID("networkSpoof.profiles")
 
@@ -18,6 +20,8 @@ public enum GGNetworkSpoofModule {
     /// thread from `GGFeatures.registerAll()`, before `GGHookRegistry.freeze()`.
     public static func register() {
         GGNetworkSpoofSettings.declare()
+        GGDeviceSpoof.register()
+        GGGeoSpoof.register()
 
         // Own number, on this device only. Hiding the number (W2-1, order 0) wins over replacing it.
         GGPeerInfoHooks.displayedPhoneNumber.register({ request in
@@ -57,6 +61,42 @@ public enum GGNetworkSpoofModule {
     }
 
     private static func registerMenu() {
+        GGMenuRegistry.register(
+            tab: GGMenuTabDescriptor(
+                id: GGNetworkSpoofModule.deviceTab,
+                parent: .tab(.privacySpoofing),
+                title: { GGStrings.NetworkSpoof.Device.title },
+                makeScreen: { context in
+                    return ggSpoofMakeDeviceController(context: context.context)
+                },
+                searchKeywords: { [GGStrings.NetworkSpoof.Device.keywords] }
+            ),
+            linkIn: .main(of: .privacySpoofing),
+            order: 100,
+            subtitle: { GGStrings.NetworkSpoof.Device.info },
+            icon: .bundle("Chat/Context Menu/Replace"),
+            label: { context in
+                return GGDeviceSpoof.currentLabel(for: context.accountID)
+            }
+        )
+        GGMenuRegistry.register(
+            tab: GGMenuTabDescriptor(
+                id: GGNetworkSpoofModule.geoTab,
+                parent: .tab(.privacySpoofing),
+                title: { GGStrings.NetworkSpoof.Geo.title },
+                makeScreen: { context in
+                    return ggSpoofMakeGeoController(context: context.context)
+                },
+                searchKeywords: { [GGStrings.NetworkSpoof.Geo.keywords] }
+            ),
+            linkIn: .main(of: .privacySpoofing),
+            order: 150,
+            subtitle: { GGStrings.NetworkSpoof.Geo.info },
+            icon: .bundle("Chat/Context Menu/Pin"),
+            label: { _ in
+                return GGGeoSpoof.currentLabel()
+            }
+        )
         GGMenuRegistry.register(
             tab: GGMenuTabDescriptor(
                 id: GGNetworkSpoofModule.phoneTab,

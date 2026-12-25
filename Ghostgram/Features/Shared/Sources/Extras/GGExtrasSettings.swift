@@ -77,6 +77,11 @@ public enum GGExtrasSettings {
     public static let youTubePictureInPicture = GGSetting<Bool>("extras.youTubePictureInPicture", default: true)
     /// 1 GB cache limit and «1 час» for keeping media.
     public static let extraCacheOptions = GGSetting<Bool>("extras.extraCacheOptions", default: true)
+    /// Combined photo/video/GIF gallery; opt-in, as in Swiftgram.
+    public static let combinedMediaViewer = GGSetting<Bool>("extras.combinedMediaViewer", default: false)
+
+    /// Move play/pause and seeking into the gallery footer (opt-in).
+    public static let videoControlsInFooter = GGSetting<Bool>("extras.videoControlsInFooter", default: false)
 
     // MARK: Безопасность
     /// «Через 5 секунд» in the passcode auto-lock menu.
@@ -114,6 +119,8 @@ public enum GGExtrasSettings {
         let _ = GGExtrasSettings.extraLanguages
         let _ = GGExtrasSettings.youTubePictureInPicture
         let _ = GGExtrasSettings.extraCacheOptions
+        let _ = GGExtrasSettings.combinedMediaViewer
+        let _ = GGExtrasSettings.videoControlsInFooter
         let _ = GGExtrasSettings.autolockFiveSeconds
         let _ = GGExtrasSettings.sessionDetails
         let _ = GGExtrasSettings.qrLoginAlways

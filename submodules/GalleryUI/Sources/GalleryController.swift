@@ -585,6 +585,7 @@ public final class GalleryControllerPresentationArguments {
 private enum GalleryMessageHistoryView {
     case view(MessageHistoryView, Bool)
     case entries([MessageHistoryEntry], Bool, Bool)
+    case ggCombined(GGMediaWindow<MessageHistoryEntry>, Bool, HistoryViewInputTag)
     
     var entries: [MessageHistoryEntry] {
         switch self {
@@ -592,6 +593,8 @@ private enum GalleryMessageHistoryView {
             return view.entries
         case let .entries(entries, _, _):
             return entries
+        case let .ggCombined(history, _, _):
+            return history.entries
         }
     }
     
@@ -601,6 +604,8 @@ private enum GalleryMessageHistoryView {
             return nil
         case let .view(view, _):
             return view.tag
+        case let .ggCombined(_, _, tag):
+            return tag
         }
     }
     
@@ -610,6 +615,8 @@ private enum GalleryMessageHistoryView {
             return hasEarlier
         case let .view(view, _):
             return view.earlierId != nil
+        case let .ggCombined(history, _, _):
+            return history.hasEarlier
         }
     }
     
@@ -619,12 +626,14 @@ private enum GalleryMessageHistoryView {
             return hasLater
         case let .view(view, _):
             return view.laterId != nil
+        case let .ggCombined(history, _, _):
+            return history.hasLater
         }
     }
     
     var peerIsCopyProtected: Bool {
         switch self {
-        case let .view(_, peerIsCopyProtected):
+        case let .view(_, peerIsCopyProtected), let .ggCombined(_, peerIsCopyProtected, _):
             return peerIsCopyProtected
         case .entries:
             return false
@@ -766,6 +775,7 @@ public class GalleryController: ViewController, StandalonePresentableController,
     private var hasRightEntries: Bool = false
     private var loadingMore: Bool = false
     private var tag: HistoryViewInputTag?
+    private var ggUsesCombinedMedia = false
     private var centralEntryStableId: GalleryEntryStableId?
     private var configuration: GalleryConfiguration?
     
@@ -908,8 +918,10 @@ public class GalleryController: ViewController, StandalonePresentableController,
                     return messages.first(where: { $0.id == messageId }).flatMap { ($0, false) }
                 }
         }
+        let ggCombinedMediaEnabled = GGExtrasPolicy.combinesMediaViewer
         let messageView = message
         |> filter({ $0 != nil })
+        |> take(1)
         |> mapToSignal { messageAndPeerIsCopyProtected -> Signal<GalleryMessageHistoryView?, NoError> in
             let (message, peerIsCopyProtected) = messageAndPeerIsCopyProtected!
             switch source {
@@ -929,11 +941,25 @@ public class GalleryController: ViewController, StandalonePresentableController,
                         } else {
                             inputTag = .tag(tags)
                         }
-                        return context.account.postbox.aroundMessageHistoryViewForLocation(context.chatLocationInput(for: chatLocation, contextHolder: chatLocationContextHolder), anchor: .index(message.index), ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: 50, clipHoles: false, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [], tag: inputTag, appendMessagesFromTheSameGroup: false, namespaces: namespaces, orderStatistics: [.combinedLocation])
-                        |> mapToSignal { (view, _, _) -> Signal<GalleryMessageHistoryView?, NoError> in
-                            let mapped = GalleryMessageHistoryView.view(view, peerIsCopyProtected)
-                            return .single(mapped)
+                        let location = context.chatLocationInput(for: chatLocation, contextHolder: chatLocationContextHolder)
+                        let standardHistory = context.account.postbox.aroundMessageHistoryViewForLocation(location, anchor: .index(message.index), ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: 50, clipHoles: false, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [], tag: inputTag, appendMessagesFromTheSameGroup: false, namespaces: namespaces, orderStatistics: [.combinedLocation])
+                        |> map { (view, _, _) -> GalleryMessageHistoryView? in
+                            return .view(view, peerIsCopyProtected)
                         }
+                        |> take(1)
+                        // GHOST: Swiftgram combined media viewer. Open the anchor without waiting;
+                        // if both indexes cannot load (e.g. offline), return to the ordinary gallery.
+                        if ggCombinedMediaEnabled && (tags == .photoOrVideo || tags == .gif) && !message.containsSecretMedia && message.id.peerId.namespace != Namespaces.Peer.SecretChat {
+                            let anchorEntry = MessageHistoryEntry(message: message, isRead: false, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false))
+                            let initial = GGMediaWindow(entries: [anchorEntry], hasEarlier: false, hasLater: false)
+                            let combined = ggCombinedMediaHistory(context: context, location: location, anchor: message.index, namespaces: namespaces, tag: inputTag)
+                            |> filter { $0.entries.contains(where: { $0.message.id == message.id }) }
+                            |> take(1)
+                            |> map { history -> GalleryMessageHistoryView? in .ggCombined(history, peerIsCopyProtected, inputTag) }
+                            |> timeout(5.0, queue: Queue.mainQueue(), alternate: standardHistory)
+                            return Signal<GalleryMessageHistoryView?, NoError>.single(.ggCombined(initial, peerIsCopyProtected, inputTag)) |> then(combined)
+                        }
+                        return standardHistory
                     } else {
                         return .single(GalleryMessageHistoryView.entries([MessageHistoryEntry(message: message, isRead: false, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false))], false, false))
                 }
@@ -950,9 +976,9 @@ public class GalleryController: ViewController, StandalonePresentableController,
                         }
                         return GalleryMessageHistoryView.entries(entries, hasMore, false)
                     }
+                    |> take(1)
             }
         }
-        |> take(1)
         
         let semaphore: DispatchSemaphore?
         if synchronousLoad {
@@ -1012,6 +1038,16 @@ public class GalleryController: ViewController, StandalonePresentableController,
                             }
                         }
                         
+                        // Retain the current media if the union arrives after the first snapshot.
+                        if strongSelf.ggUsesCombinedMedia, let current = strongSelf.centralEntryStableId,
+                           entries.contains(where: { $0.stableId == current }) {
+                            centralEntryStableId = current
+                        }
+                        if case .ggCombined = view {
+                            strongSelf.ggUsesCombinedMedia = true
+                        } else {
+                            strongSelf.ggUsesCombinedMedia = false
+                        }
                         strongSelf.tag = view.tag
                         
                         if invertItemOrder {
@@ -1079,7 +1115,9 @@ public class GalleryController: ViewController, StandalonePresentableController,
                             
                             strongSelf.galleryNode.pager.replaceItems(items, centralItemIndex: centralItemIndex)
                             
-                            if strongSelf.temporaryDoNotWaitForReady {
+                            if strongSelf.didSetReady {
+                                // The initial anchor has already made the gallery ready.
+                            } else if strongSelf.temporaryDoNotWaitForReady {
                                 strongSelf.didSetReady = true
                                 strongSelf._ready.set(.single(true))
                             } else {
@@ -1766,12 +1804,20 @@ public class GalleryController: ViewController, StandalonePresentableController,
                                 } else {
                                     namespaces = .not(Namespaces.Message.allNonRegular)
                                 }
-                                let signal = strongSelf.context.account.postbox.aroundMessageHistoryViewForLocation(strongSelf.context.chatLocationInput(for: chatLocation, contextHolder: chatLocationContextHolder), anchor: .index(reloadAroundIndex), ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: 50, clipHoles: false, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [], tag: tag, appendMessagesFromTheSameGroup: false, namespaces: namespaces, orderStatistics: [.combinedLocation])
-                                |> mapToSignal { (view, _, _) -> Signal<GalleryMessageHistoryView?, NoError> in
-                                    let mapped = GalleryMessageHistoryView.view(view, peerIsCopyProtected)
-                                    return .single(mapped)
+                                let location = strongSelf.context.chatLocationInput(for: chatLocation, contextHolder: chatLocationContextHolder)
+                                let signal: Signal<GalleryMessageHistoryView?, NoError>
+                                if strongSelf.ggUsesCombinedMedia {
+                                    // A timeout leaves the current gallery intact. No partial union
+                                    // or stale tag result may replace it on a page transition.
+                                    signal = ggCombinedMediaHistory(context: strongSelf.context, location: location, anchor: reloadAroundIndex, namespaces: namespaces, tag: tag)
+                                    |> take(1)
+                                    |> map { history -> GalleryMessageHistoryView? in .ggCombined(history, peerIsCopyProtected, tag) }
+                                    |> timeout(5.0, queue: Queue.mainQueue(), alternate: .single(nil))
+                                } else {
+                                    signal = strongSelf.context.account.postbox.aroundMessageHistoryViewForLocation(location, anchor: .index(reloadAroundIndex), ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: 50, clipHoles: false, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [], tag: tag, appendMessagesFromTheSameGroup: false, namespaces: namespaces, orderStatistics: [.combinedLocation])
+                                    |> map { (view, _, _) -> GalleryMessageHistoryView? in .view(view, peerIsCopyProtected) }
+                                    |> take(1)
                                 }
-                                |> take(1)
                                 
                                 strongSelf.updateVisibleDisposable.set((signal
                                 |> deliverOnMainQueue).start(next: { view in
@@ -1780,7 +1826,10 @@ public class GalleryController: ViewController, StandalonePresentableController,
                                     }
                                     
                                     let entries = galleryEntriesForMessageHistoryEntries(view.entries, mediaSubject: nil)
-                                
+                                    if strongSelf.ggUsesCombinedMedia, let current = strongSelf.centralEntryStableId,
+                                       !entries.contains(where: { $0.stableId == current }) {
+                                        return
+                                    }
                                     if strongSelf.invertItemOrder {
                                         strongSelf.entries = entries.reversed()
                                         strongSelf.hasLeftEntries = view.hasLater

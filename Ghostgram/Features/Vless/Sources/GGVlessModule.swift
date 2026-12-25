@@ -112,6 +112,14 @@ public enum GGVlessModule {
             kind: .toggle(.global(GGNetworkSpoofSharedSettings.proxyBypassOnVpn))
         ))
         GGMenuRegistry.register(GGMenuRow(
+            id: "vless.localDnsForProxy",
+            section: GGVlessModule.optionsSection,
+            order: 150,
+            title: { GGStrings.Vless.Menu.localDns },
+            subtitle: { GGStrings.Vless.Menu.localDnsInfo },
+            kind: .toggle(.global(GGNetworkSpoofSharedSettings.localDnsForProxy))
+        ))
+        GGMenuRegistry.register(GGMenuRow(
             id: "vless.sendHwid",
             section: GGVlessModule.optionsSection,
             order: 200,

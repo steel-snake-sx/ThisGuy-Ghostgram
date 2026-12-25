@@ -1,3 +1,4 @@
+import GGCore
 import UIKit
 import SwiftSignalKit
 import Display
@@ -64,6 +65,97 @@ import AlertComponent
 #endif
 
 import GGHooks // GHOST: launch and lifecycle points
+
+/// Credentials are provided by the person installing the client, not by the release build.
+/// This screen intentionally does not create an account context or start any network request.
+private final class GGStartupApiConfigurationView: UIView {
+    private let idField = UITextField()
+    private let hashField = UITextField()
+    private let saveButton = UIButton(type: .system)
+    private let statusLabel = UILabel()
+    private let baseAppBundleId: String
+
+    init(baseAppBundleId: String) {
+        self.baseAppBundleId = baseAppBundleId
+        super.init(frame: .zero)
+        self.backgroundColor = .systemBackground
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.keyboardDismissMode = .interactive
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 16.0
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let title = UILabel()
+        title.text = "Telegram API"
+        title.font = .preferredFont(forTextStyle: .title1)
+        title.numberOfLines = 0
+        let information = UILabel()
+        information.text = "Enter the API ID and API hash of your own Telegram application (my.telegram.org). They are stored only on this device. No account connection is started until setup is complete."
+        information.font = .preferredFont(forTextStyle: .body)
+        information.numberOfLines = 0
+        self.idField.placeholder = "API ID"
+        self.idField.accessibilityLabel = "API ID"
+        self.idField.keyboardType = .numberPad
+        self.idField.borderStyle = .roundedRect
+        self.hashField.placeholder = "API hash"
+        self.hashField.accessibilityLabel = "API hash"
+        self.hashField.isSecureTextEntry = true
+        self.hashField.autocapitalizationType = .none
+        self.hashField.autocorrectionType = .no
+        self.hashField.spellCheckingType = .no
+        self.hashField.borderStyle = .roundedRect
+        self.saveButton.setTitle("Save", for: .normal)
+        self.saveButton.addTarget(self, action: #selector(self.save), for: .touchUpInside)
+        self.statusLabel.numberOfLines = 0
+        self.statusLabel.font = .preferredFont(forTextStyle: .footnote)
+        [title, information, self.idField, self.hashField, self.saveButton, self.statusLabel].forEach { stack.addArrangedSubview($0) }
+        self.addSubview(scroll)
+        scroll.addSubview(stack)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: self.safeAreaLayoutGuide.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: self.safeAreaLayoutGuide.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: self.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: self.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 24.0),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24.0),
+            stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 24.0),
+            stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -24.0),
+            stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -48.0)
+        ])
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    @objc private func save() {
+        let idText = (self.idField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let hash = (self.hashField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !idText.isEmpty, idText.utf8.allSatisfy({ (48 ... 57).contains($0) }),
+              let id = Int32(idText), id > 0,
+              hash.utf8.count == 32, hash.utf8.allSatisfy({ (48 ... 57).contains($0) || (97 ... 102).contains($0) }),
+              hash.utf8.contains(where: { $0 != 48 }) else {
+            self.statusLabel.text = "Enter a valid API ID and API hash."
+            return
+        }
+        let sharedPath = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group." + self.baseAppBundleId)?.path
+        do {
+            try BuildConfig.setCustomApiId(id, apiHash: hash, baseAppBundleId: self.baseAppBundleId, sharedContainerPath: sharedPath)
+            guard BuildConfig.hasCustomApiCredentials(forBaseAppBundleId: self.baseAppBundleId) else {
+                self.statusLabel.text = "The configuration could not be saved."
+                return
+            }
+            self.hashField.text = nil
+            self.idField.text = nil
+            self.endEditing(true)
+            self.idField.isEnabled = false
+            self.hashField.isEnabled = false
+            self.saveButton.isEnabled = false
+            self.statusLabel.text = "Saved on this device. Close and reopen Ghostgram to finish setup."
+        } catch {
+            self.statusLabel.text = "The configuration could not be saved."
+        }
+    }
+}
 
 private let handleVoipNotifications = false
 
@@ -237,6 +329,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     private var statusBarHost: ApplicationStatusBarHost?
     private var dataImportSplash: LegacyDataImportSplash?
     private var memoryUsageOverlayView: UILabel?
+    private var memoryTimer: Foundation.Timer?
+    private let memorySettingsDisposable = MetaDisposable()
     
     private let crashReportPromptDisposable = MetaDisposable()
     private var buildConfig: BuildConfig?
@@ -246,6 +340,21 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     private var isInForegroundValue = false
     private let isActivePromise = ValuePromise<Bool>(false, ignoreRepeated: true)
     private var isActiveValue = false
+    private var storageStarted = false
+    private var vaultLaunchRoot: URL?
+    private var pendingVaultAlert: UIAlertController?
+
+    private func recordVaultStep(_ step: ThisGuyShareVault.LaunchStep) {
+        guard let root = self.vaultLaunchRoot else { return }
+        try? ThisGuyShareVault.record(step, in: root)
+        if step == .ready { self.vaultLaunchRoot = nil }
+    }
+
+    private func presentVaultAlertIfActive() {
+        guard self.isActiveValue, let alert = self.pendingVaultAlert else { return }
+        self.pendingVaultAlert = nil
+        self.mainWindow?.presentNative(alert)
+    }
     private let chatReadHold = ApplicationChatReadHold()
     let hasActiveAudioSession = Promise<Bool>(false)
     
@@ -310,7 +419,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         let appGroupName = "group.\(baseAppBundleId)"
 
         let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
-        configuration.sharedContainerIdentifier = appGroupName
+        if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName) != nil {
+            configuration.sharedContainerIdentifier = appGroupName
+        }
         configuration.isDiscretionary = false
         let session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
         self.urlSessions.append(session)
@@ -318,6 +429,14 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     
     private var pendingUrlSessionBackgroundEventsCompletion: (() -> Void)?
+
+    // Ignore unowned notifications when clearing one account's messages.
+    private static func pushAccountId(_ payload: [AnyHashable: Any]) -> Int64? {
+        if let value = payload["accountId"] as? String {
+            return Int64(value)
+        }
+        return payload["accountId"] as? Int64
+    }
     
     private var notificationTokenPromise: Promise<Data> {
         if let current = self._notificationTokenPromise {
@@ -344,6 +463,25 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         precondition(!testIsLaunched)
         testIsLaunched = true
+        // Protected storage opens asynchronously. All BGTask launch handlers
+        // must be registered before didFinishLaunching returns, even on failure.
+        if #available(iOS 13.0, *), let id = Bundle.main.bundleIdentifier {
+            BGTaskScheduler.shared.register(forTaskWithIdentifier: "\(id).cleanup", using: DispatchQueue.main) { task in
+                guard self.storageStarted else {
+                    task.setTaskCompleted(success: false)
+                    return
+                }
+                Logger.shared.log("App \(self.episodeId)", "Executing cleanup task")
+                let disposable = self.runCacheReindexTasks(lowImpact: true, completion: {
+                    Logger.shared.log("App \(self.episodeId)", "Completed cleanup task")
+                    task.setTaskCompleted(success: true)
+                })
+                task.expirationHandler = {
+                    disposable.dispose()
+                    task.setTaskCompleted(success: false)
+                }
+            }
+        }
         CrashReportCollector.shared.start()
         // Before any account asks for the speech model list: the library's version and this build.
         ChatInputDictationModels.registerClient()
@@ -427,22 +565,22 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         let statusBarHost = ApplicationStatusBarHost(scene: window.windowScene)
         self.statusBarHost = statusBarHost
         self.mainWindow = Window1(hostView: hostView, statusBarHost: statusBarHost)
-        if let traitCollection = window.rootViewController?.traitCollection {
-            if #available(iOS 13.0, *) {
-                switch traitCollection.userInterfaceStyle {
-                case .light, .unspecified:
-                    hostView.containerView.backgroundColor = UIColor.white
-                default:
-                    hostView.containerView.backgroundColor = UIColor.black
-                }
-            } else {
-                hostView.containerView.backgroundColor = UIColor.white
-            }
-        } else {
-            hostView.containerView.backgroundColor = UIColor.white
-        }
+        // Keep the launch screen's black backing until a ready root covers it.
+        window.backgroundColor = .black
+        hostView.containerView.backgroundColor = .black
         self.window = window
         self.nativeWindow = window
+
+        guard let apiSetupBundleId = Bundle.main.bundleIdentifier,
+              BuildConfig.hasCustomApiCredentials(forBaseAppBundleId: apiSetupBundleId) else {
+            if let apiSetupBundleId = Bundle.main.bundleIdentifier {
+                let setup = GGStartupApiConfigurationView(baseAppBundleId: apiSetupBundleId)
+                setup.frame = hostView.containerView.bounds
+                setup.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                hostView.containerView.addSubview(setup)
+            }
+            return true
+        }
         
         hostView.containerView.layer.addSublayer(MetalEngine.shared.rootLayer)
         // On the first start after an update, compile the pipelines that would otherwise stall their first use.
@@ -457,47 +595,30 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         let clearNotificationsManager = ClearNotificationsManager(getNotificationIds: { completion in
             if #available(iOS 10.0, *) {
                 UNUserNotificationCenter.current().getDeliveredNotifications(completionHandler: { notifications in
-                    var result: [(String, NotificationManagedNotificationRequestId)] = []
+                    var result: [(String, Int64, NotificationManagedNotificationRequestId)] = []
                     for notification in notifications {
-                        if let requestId = NotificationManagedNotificationRequestId(string: notification.request.identifier) {
-                            result.append((notification.request.identifier, requestId))
-                        } else {
-                            let payload = notification.request.content.userInfo
-                            var notificationRequestId: NotificationManagedNotificationRequestId?
-                            
-                            var peerId: PeerId?
-                            if let fromId = payload["from_id"] {
-                                let fromIdValue = fromId as! NSString
-                                peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(Int64(fromIdValue as String) ?? 0))
-                            } else if let fromId = payload["chat_id"] {
-                                let fromIdValue = fromId as! NSString
-                                peerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(Int64(fromIdValue as String) ?? 0))
-                            } else if let fromId = payload["channel_id"] {
-                                let fromIdValue = fromId as! NSString
-                                peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(Int64(fromIdValue as String) ?? 0))
-                            }
-                            
-                            if let msgId = payload["msg_id"] {
-                                let msgIdValue = msgId as! NSString
-                                if let peerId = peerId {
-                                    notificationRequestId = .messageId(MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(msgIdValue.intValue)))
-                                }
-                            }
-                            
-                            if let notificationRequestId = notificationRequestId {
-                                result.append((notification.request.identifier, notificationRequestId))
-                            }
+                        let request = notification.request
+                        let payload = request.content.userInfo
+                        guard let owner = AppDelegate.pushAccountId(payload) else {
+                            continue
+                        }
+                        if let requestId = NotificationManagedNotificationRequestId(string: request.identifier) {
+                            result.append((request.identifier, owner, requestId))
+                        } else if let peerId = peerIdFromNotification(notification)?.0,
+                                  let message = payload["msg_id"] as? String, let id = Int32(message) {
+                            let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id)
+                            result.append((request.identifier, owner, .messageId(messageId)))
                         }
                     }
                     completion.f(result)
                 })
             } else {
-                var result: [(String, NotificationManagedNotificationRequestId)] = []
+                var result: [(String, Int64, NotificationManagedNotificationRequestId)] = []
                 if let notifications = UIApplication.shared.scheduledLocalNotifications {
                     for notification in notifications {
                         if let userInfo = notification.userInfo, let id = userInfo["id"] as? String {
-                            if let requestId = NotificationManagedNotificationRequestId(string: id) {
-                                result.append((id, requestId))
+                            if let owner = AppDelegate.pushAccountId(userInfo), let requestId = NotificationManagedNotificationRequestId(string: id) {
+                                result.append((id, owner, requestId))
                             }
                         }
                     }
@@ -521,21 +642,21 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         }, getPendingNotificationIds: { completion in
             if #available(iOS 10.0, *) {
                 UNUserNotificationCenter.current().getPendingNotificationRequests(completionHandler: { requests in
-                    var result: [(String, NotificationManagedNotificationRequestId)] = []
+                    var result: [(String, Int64, NotificationManagedNotificationRequestId)] = []
                     for request in requests {
-                        if let requestId = NotificationManagedNotificationRequestId(string: request.identifier) {
-                            result.append((request.identifier, requestId))
+                        if let owner = AppDelegate.pushAccountId(request.content.userInfo), let requestId = NotificationManagedNotificationRequestId(string: request.identifier) {
+                            result.append((request.identifier, owner, requestId))
                         }
                     }
                     completion.f(result)
                 })
             } else {
-                var result: [(String, NotificationManagedNotificationRequestId)] = []
+                var result: [(String, Int64, NotificationManagedNotificationRequestId)] = []
                 if let notifications = UIApplication.shared.scheduledLocalNotifications {
                     for notification in notifications {
                         if let userInfo = notification.userInfo, let id = userInfo["id"] as? String {
-                            if let requestId = NotificationManagedNotificationRequestId(string: id) {
-                                result.append((id, requestId))
+                            if let owner = AppDelegate.pushAccountId(userInfo), let requestId = NotificationManagedNotificationRequestId(string: id) {
+                                result.append((id, owner, requestId))
                             }
                         }
                     }
@@ -558,6 +679,122 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             }
         })
         self.clearNotificationsManager = clearNotificationsManager
+
+        let privateRoot = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let standard = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group." + (Bundle.main.bundleIdentifier ?? ""))
+        func launch(_ root: URL?, material: Data? = nil) -> Bool {
+            return self.startWithStorage(application, launchOptions: launchOptions, launchStartTime: launchStartTime, window: window, statusBarHost: statusBarHost, clearNotificationsManager: clearNotificationsManager, maybeAppGroupUrl: root, standardAppGroupUrl: standard, vaultMaterial: material)
+        }
+        guard Bundle.main.bundleIdentifier == ThisGuyShareStore.base, let privateRoot, !CommandLine.arguments.contains("--ui-test") else {
+            return launch(standard ?? privateRoot)
+        }
+        func legacyLaunch() -> Bool {
+            do {
+                if let selected = try ThisGuyShareStore.selection(in: privateRoot) {
+                    guard let group = ThisGuyShareStore.groupURL(selected.group) else { return launch(nil) }
+                    return launch(try ThisGuyShareStore.resume(selected, groupRoot: group, privateRoot: privateRoot))
+                }
+                return launch(standard ?? privateRoot)
+            } catch { return launch(nil) }
+        }
+        typealias Vault = ThisGuyShareVault
+        func stopped(_ reason: String) {
+            let label = UILabel(frame: hostView.containerView.bounds.insetBy(dx: 24, dy: 0))
+            label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            label.textAlignment = .center
+            label.numberOfLines = 0
+            label.textColor = .white
+            label.text = "Запуск приостановлен\n\n" + reason + "\n\nНе удаляй приложение и не устанавливай старую версию."
+            hostView.containerView.addSubview(label)
+        }
+        let owner: Vault.Owner
+        let group: URL
+        do {
+            guard let state = try Vault.owner(privateRoot) else { return legacyLaunch() }
+            guard let url = ThisGuyShareStore.groupURL(state.selection.group) else {
+                stopped("Нет доступа к прежней группе данных. Проверь подпись обновления.")
+                return true
+            }
+            guard state.material != nil else {
+                try Vault.publish(state, group: url)
+                return legacyLaunch()
+            }
+            owner = state
+            group = url
+        } catch {
+            stopped("Не удалось прочитать состояние защиты. Разблокируй iPhone и открой приложение снова.")
+            return true
+        }
+        // No database has been opened. Keep validation and one-time migration
+        // off the launch thread, and never fall back after the exchange.
+        let spinner = UIActivityIndicatorView(style: .large)
+        spinner.color = .white
+        spinner.center = hostView.containerView.center
+        spinner.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
+        hostView.containerView.addSubview(spinner)
+        spinner.startAnimating()
+        func openVault(copy: Bool) {
+            spinner.startAnimating()
+            Queue.concurrentDefaultQueue().async {
+                let result = Swift.Result { () throws -> URL in
+                    try Vault.record(copy ? .copying : .checking, in: privateRoot)
+                    return try Vault.openOwner(root: privateRoot, group: group, state: owner, allowCopy: copy)
+                }
+                Queue.mainQueue().async {
+                    spinner.removeFromSuperview()
+                    switch result {
+                    case let .success(prepared):
+                        self.vaultLaunchRoot = privateRoot
+                        self.recordVaultStep(.starting)
+                        _ = launch(prepared, material: owner.material)
+                    case let .failure(error):
+                        switch error {
+                        case Vault.Failure.busy: stopped("Закрой расширение «Поделиться» и снова открой Ghostgram.")
+                        case Vault.Failure.exchange: stopped("iOS не разрешила переключение на защищённую копию.")
+                        case Vault.Failure.migration: stopped("Не удалось проверить базы. Проверь свободное место.")
+                        default: stopped("Не удалось открыть хранилище. Проверь доступ к группе и свободное место.")
+                        }
+                    }
+                }
+            }
+        }
+        Queue.concurrentDefaultQueue().async {
+            do {
+                let plan = try Vault.launchPlan(root: privateRoot, group: group, state: owner)
+                let last = try Vault.launchStep(privateRoot)
+                Queue.mainQueue().async {
+                    let copy = plan == .original || plan == .staged
+                    if !copy && (last == nil || last == .ready) {
+                        openVault(copy: false)
+                        return
+                    }
+                    spinner.stopAnimating()
+                    let phase = last.map { "\nЭтап прошлого запуска: \($0.rawValue)." } ?? ""
+                    let text = copy
+                        ? "Переключение ещё не выполнено. Для шифрования потребуется новая копия и свободное место."
+                        : "Обнаружено защищённое хранилище. Проверить и открыть его с сохранённым ключом без повторного шифрования?"
+                    let alert = UIAlertController(title: "Хранилище Ghostgram", message: text + phase, preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: copy ? "Зашифровать копию" : "Открыть", style: .default) { _ in
+                        openVault(copy: copy)
+                    })
+                    alert.addAction(UIAlertAction(title: "Отмена", style: .cancel) { _ in
+                        spinner.removeFromSuperview()
+                        stopped("Чтобы продолжить, полностью закрой и снова открой Ghostgram.")
+                    })
+                    self.pendingVaultAlert = alert
+                    self.presentVaultAlertIfActive()
+                }
+            } catch {
+                Queue.mainQueue().async {
+                    spinner.removeFromSuperview()
+                    stopped("Не удалось подтвердить состояние хранилища до открытия баз.")
+                }
+            }
+        }
+        return true
+    }
+
+    private func startWithStorage(_ application: UIApplication, launchOptions: [UIApplication.LaunchOptionsKey: Any]?, launchStartTime: CFAbsoluteTime, window: UIWindow, statusBarHost: ApplicationStatusBarHost, clearNotificationsManager: ClearNotificationsManager, maybeAppGroupUrl: URL?, standardAppGroupUrl: URL?, vaultMaterial: Data?) -> Bool {
         
         let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "unknown"
         
@@ -566,7 +803,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService), privateAccessGroup: {
             BuildConfig.keychainAccessGroup(baseAppBundleId: baseAppBundleId)
         })
-        let maybeAppGroupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
         
         let buildConfig = BuildConfig(baseAppBundleId: baseAppBundleId)
         self.buildConfig = buildConfig
@@ -574,6 +810,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         
         let apiId: Int32 = buildConfig.apiId
         let apiHash: String = buildConfig.apiHash
+        guard apiId > 0, !apiHash.isEmpty else { return true }
         let languagesCategory = "ios"
         
         let autolockDeadine: Signal<Int32?, NoError>
@@ -690,12 +927,17 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         )
         
         guard let appGroupUrl = maybeAppGroupUrl else {
-            self.mainWindow?.presentNative(UIAlertController(title: nil, message: "Error 2", preferredStyle: .alert))
+            let alert = UIAlertController(title: "Ghostgram", message: "Не удалось открыть хранилище аккаунтов. Если ты менял подпись, верни подпись с доступом к прежней группе. Не удаляй приложение.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            self.mainWindow?.presentNative(alert)
             return true
         }
-        // GHOST: Ghostgram core and feature modules, before the AccountManager and the accounts (FOUNDATION_SPEC §2)
-        ggApplicationDidLaunch(appGroupPath: appGroupUrl.path)
-        
+        guard BuildConfig.syncRuntimeApiId(baseAppBundleId: baseAppBundleId, sharedContainerPath: appGroupUrl.path) else {
+            let alert = UIAlertController(title: "Telegram API", message: "Configuration could not be saved. Reopen Ghostgram.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            self.mainWindow?.presentNative(alert)
+            return true
+        }
         var isDebugConfiguration = false
         #if DEBUG
         isDebugConfiguration = true
@@ -721,12 +963,45 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         } else {
             rootPath = rootPathForBasePath(appGroupUrl.path)
         }
-        if !isUITest {
+        do {
+            // The encryption parameters are loaded before Postbox creates its
+            // databases. The first launch must be able to persist that key.
+            try FileManager.default.createDirectory(at: URL(fileURLWithPath: rootPath), withIntermediateDirectories: true)
+        } catch {
+            let alert = UIAlertController(title: "Ghostgram", message: "The app cannot create its account storage.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            self.mainWindow?.presentNative(alert)
+            return true
+        }
+        var privateSubscriptions: URL?
+        let databaseKey: Data
+        let databaseSalt: Data
+        if !isUITest && baseAppBundleId == ThisGuyShareStore.base && appGroupUrl.lastPathComponent.hasPrefix(".thisguy-") {
+            guard let sandbox = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+                  let key = vaultMaterial ?? (try? ThisGuyShareStore.checkedKey(at: appGroupUrl, privateRoot: sandbox)), key.count == 48 else {
+                let alert = UIAlertController(title: "Ghostgram", message: "Не удалось подтвердить ключ хранилища. Не удаляй приложение.", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "OK", style: .default))
+                self.mainWindow?.presentNative(alert)
+                return true
+            }
+            privateSubscriptions = ThisGuyShareStore.privateSubscriptions(privateRoot: sandbox, target: appGroupUrl)
+            databaseKey = key.subdata(in: 0 ..< 32)
+            databaseSalt = key.subdata(in: 32 ..< 48)
+        } else {
+            let parameters = BuildConfig.deviceSpecificEncryptionParameters(rootPath, baseAppBundleId: baseAppBundleId)
+            databaseKey = parameters.key
+            databaseSalt = parameters.salt
+        }
+        ggApplicationDidLaunch(appGroupPath: appGroupUrl.path, privateSubscriptions: privateSubscriptions)
+        self.storageStarted = true
+        if self.isActiveValue {
+            ggApplicationDidBecomeActive()
+        }
+        if !isUITest && standardAppGroupUrl == appGroupUrl {
             performAppGroupUpgrades(appGroupPath: appGroupUrl.path, rootPath: rootPath)
         }
         
-        let deviceSpecificEncryptionParameters = BuildConfig.deviceSpecificEncryptionParameters(rootPath, baseAppBundleId: baseAppBundleId)
-        let encryptionParameters = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: ValueBoxEncryptionParameters.Key(data: deviceSpecificEncryptionParameters.key)!, salt: ValueBoxEncryptionParameters.Salt(data: deviceSpecificEncryptionParameters.salt)!)
+        let encryptionParameters = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: vaultMaterial != nil, key: ValueBoxEncryptionParameters.Key(data: databaseKey)!, salt: ValueBoxEncryptionParameters.Salt(data: databaseSalt)!, protectedShare: vaultMaterial != nil)
         
         TempBox.initializeShared(basePath: rootPath, processType: "app", launchSpecificId: Int64.random(in: Int64.min ... Int64.max))
         
@@ -908,9 +1183,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         }, displayNotification: { text in
         }, applicationInForeground: self.isInForegroundPromise.get(),
            applicationIsActive: self.isActivePromise.get(),
-           clearMessageNotifications: { ids in
+           clearMessageNotifications: { account, ids in
             for id in ids {
-                self.clearNotificationsManager?.append(id)
+                self.clearNotificationsManager?.append(id, account: account)
             }
         }, pushIdleTimerExtension: {
             let disposable = MetaDisposable()
@@ -1044,7 +1319,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             }
         }, chatReadsHeld: self.chatReadHold.isHeld)
         
-        let accountManager: AccountManager<TelegramAccountManagerTypes> = setupAccountManager(basePath: rootPath + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, resetLocalSecrets: {
+        self.recordVaultStep(.manager)
+        let accountManager: AccountManager<TelegramAccountManagerTypes> = setupAccountManager(basePath: rootPath + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: standardAppGroupUrl == appGroupUrl, encryptionParameters: vaultMaterial == nil ? nil : encryptionParameters, resetLocalSecrets: {
             try resetWalletLocalSecrets()
         })
         self.accountManager = accountManager
@@ -1097,6 +1373,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         pushRegistry.delegate = self
 
         self.accountManagerState = extractAccountManagerState(records: accountManager._internalAccountRecordsSync())
+        self.recordVaultStep(.accounts)
         let _ = (accountManager.accountRecords()
         |> deliverOnMainQueue).start(next: { view in
             self.accountManagerState = extractAccountManagerState(records: view)
@@ -1115,8 +1392,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         }
         |> deliverOnMainQueue
         |> mapToSignal { [self] accountManager, initialPresentationDataAndSettings -> Signal<(SharedApplicationContext, LoggingSettings), NoError> in
-            self.mainWindow?.hostView.containerView.backgroundColor =  initialPresentationDataAndSettings.presentationData.theme.chatList.backgroundColor
-            
             let legacyBasePath = appGroupUrl.path
             
             let presentationDataPromise = Promise<PresentationData>()
@@ -1409,6 +1684,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                                 self.registerForNotifications(context: context.context, authorize: false)
                             }
                         })
+                    }, openOtherAccountChat: { [weak self = self] accountId, messageId, threadId in
+                        self?.openChatWhenReady(accountId: accountId, peerId: messageId.peerId, threadId: threadId, messageId: messageId, storyId: nil)
                     })
                 }
             }
@@ -1505,6 +1782,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
 
                     self.mainWindow.debugAction = nil
                     self.mainWindow.viewController = context.rootController
+                    self.recordVaultStep(.ready)
                     
                     #if DEBUG
                     if firstTime {
@@ -1594,15 +1872,18 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                 }
                 |> runOn(Queue.mainQueue())
                 |> delay(0.5, queue: Queue.mainQueue())
-                let progressDisposable = progressSignal.start()
+                // A cold login starts on the black backing. Only show this
+                // loading overlay when adding an account to an existing UI.
+                let progressDisposable = self.mainWindow.viewController != nil ? progressSignal.start() : nil
                 
                 let isReady: Signal<Bool, NoError> = context.isReady.get()
                 authContextReadyDisposable.set((isReady
                 |> filter { $0 }
                 |> take(1)
                 |> deliverOnMainQueue).start(next: { _ in
-                    progressDisposable.dispose()
+                    progressDisposable?.dispose()
                     self.mainWindow.present(context.rootController, on: .root)
+                    self.recordVaultStep(.ready)
                 }))
             } else {
                 authContextReadyDisposable.set(nil)
@@ -1722,21 +2003,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         if #available(iOS 13.0, *) {
             let cleanupTaskId = "\(baseAppBundleId).cleanup"
             
-            BGTaskScheduler.shared.register(forTaskWithIdentifier: cleanupTaskId, using: DispatchQueue.main) { task in
-                Logger.shared.log("App \(self.episodeId)", "Executing cleanup task")
-                
-                let disposable = self.runCacheReindexTasks(lowImpact: true, completion: {
-                    Logger.shared.log("App \(self.episodeId)", "Completed cleanup task")
-                    
-                    task.setTaskCompleted(success: true)
-                })
-                
-                task.expirationHandler = {
-                    disposable.dispose()
-                    task.setTaskCompleted(success: false)
-                }
-            }
-            
             BGTaskScheduler.shared.getPendingTaskRequests(completionHandler: { tasks in
                 if tasks.contains(where: { $0.identifier == cleanupTaskId }) {
                     Logger.shared.log("App \(self.episodeId)", "Already have a cleanup task pending")
@@ -1772,50 +2038,65 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         
         let _ = self.urlSession(identifier: "\(baseAppBundleId).backroundSession")
         
-        var previousReportedMemoryConsumption = 0
-        let _ = Foundation.Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true, block: { _ in
-            let value = getMemoryConsumption()
-            if abs(value - previousReportedMemoryConsumption) > 1 * 1024 * 1024 {
-                previousReportedMemoryConsumption = value
-                Logger.shared.log("App \(self.episodeId)", "Memory consumption: \(value / (1024 * 1024)) MB")
-                
-                if self.contextValue?.context.sharedContext.immediateExperimentalUISettings.crashOnMemoryPressure == true {
-                    let memoryUsageOverlayView: UILabel
-                    if let current = self.memoryUsageOverlayView {
-                        memoryUsageOverlayView = current
-                    } else {
-                        memoryUsageOverlayView = UILabel()
-                        if #available(iOS 13.0, *) {
-                            memoryUsageOverlayView.textColor = .label
-                        } else {
-                            memoryUsageOverlayView.textColor = .black
-                        }
-                        memoryUsageOverlayView.font = Font.regular(11.0)
-                        memoryUsageOverlayView.layer.zPosition = 1000.0
-                        self.memoryUsageOverlayView = memoryUsageOverlayView
-                        self.window?.addSubview(memoryUsageOverlayView)
-                        
-                        memoryUsageOverlayView.center = CGPoint(x: 5.0, y: 36.0)
-                    }
-                    
-                    memoryUsageOverlayView.text = "\(value / (1024 * 1024)) MB"
-                    memoryUsageOverlayView.sizeToFit()
-                } else {
-                    if let memoryUsageOverlayView = self.memoryUsageOverlayView {
-                        self.memoryUsageOverlayView = nil
-                        memoryUsageOverlayView.removeFromSuperview()
-                    }
-                }
-                
-                if !buildConfig.isAppStoreBuild {
-                    if value >= 2000 * 1024 * 1024 {
-                        if self.contextValue?.context.sharedContext.immediateExperimentalUISettings.crashOnMemoryPressure == true {
-                        }
-                    }
-                }
+        // A release session with no memory overlay or logging needs no task_info polling.
+        let memoryDiagnostics = accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.experimentalUISettings, SharedDataKeys.loggingSettings])
+        |> map { data -> Bool in
+            let settings = data.entries[ApplicationSpecificSharedDataKeys.experimentalUISettings]?.get(ExperimentalUISettings.self)
+            let logging = data.entries[SharedDataKeys.loggingSettings]?.get(LoggingSettings.self) ?? LoggingSettings.defaultSettings
+            return settings?.crashOnMemoryPressure == true || logging.logToFile || logging.logToConsole
+        }
+        self.memorySettingsDisposable.set((combineLatest(queue: .mainQueue(), self.isInForegroundPromise.get(), memoryDiagnostics)
+        |> map { foreground, enabled in foreground && enabled }
+        |> distinctUntilChanged).start(next: { [weak self] enabled in
+            guard let self else {
+                return
             }
-        })
-        
+            self.memoryTimer?.invalidate()
+            self.memoryTimer = nil
+            guard enabled else {
+                self.memoryUsageOverlayView?.removeFromSuperview()
+                self.memoryUsageOverlayView = nil
+                return
+            }
+            var previousReportedMemoryConsumption = 0
+            self.memoryTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true, block: { [weak self] _ in
+                guard let self else {
+                    return
+                }
+                let value = getMemoryConsumption()
+                if abs(value - previousReportedMemoryConsumption) > 1024 * 1024 {
+                    previousReportedMemoryConsumption = value
+                    Logger.shared.log("App \(self.episodeId)", "Memory consumption: \(value / (1024 * 1024)) MB")
+                    if self.contextValue?.context.sharedContext.immediateExperimentalUISettings.crashOnMemoryPressure == true {
+                        let memoryUsageOverlayView: UILabel
+                        if let current = self.memoryUsageOverlayView {
+                            memoryUsageOverlayView = current
+                        } else {
+                            memoryUsageOverlayView = UILabel()
+                            if #available(iOS 13.0, *) {
+                                memoryUsageOverlayView.textColor = .label
+                            } else {
+                                memoryUsageOverlayView.textColor = .black
+                            }
+                            memoryUsageOverlayView.font = Font.regular(11.0)
+                            memoryUsageOverlayView.layer.zPosition = 1000.0
+                            self.memoryUsageOverlayView = memoryUsageOverlayView
+                            self.window?.addSubview(memoryUsageOverlayView)
+
+                            memoryUsageOverlayView.center = CGPoint(x: 5.0, y: 36.0)
+                        }
+
+                        memoryUsageOverlayView.text = "\(value / (1024 * 1024)) MB"
+                        memoryUsageOverlayView.sizeToFit()
+                    } else {
+                        self.memoryUsageOverlayView?.removeFromSuperview()
+                        self.memoryUsageOverlayView = nil
+                    }
+                }
+            })
+            self.memoryTimer?.tolerance = 0.1
+        }))
+
         //self.addBackgroundDownloadTask()
         
         let reflectorBenchmarkDisposable = MetaDisposable()
@@ -2125,7 +2406,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
 
     func handleWillResignActive() {
         // GHOST: foreground tasks stop, settings are flushed, lifecycle observers (GGLifecycleHooks)
-        ggApplicationWillResignActive()
+        if self.storageStarted { ggApplicationWillResignActive() }
         self.isActiveValue = false
         self.isActivePromise.set(false)
         self.clearNotificationsManager?.commitNow()
@@ -2154,7 +2435,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
 
     func handleDidEnterBackground() {
         // GHOST: lifecycle observers, e.g. chat lock (GGLifecycleHooks)
-        ggApplicationDidEnterBackground()
+        if self.storageStarted { ggApplicationDidEnterBackground() }
         let _ = (self.sharedContextPromise.get()
         |> take(1)
         |> deliverOnMainQueue).start(next: { sharedApplicationContext in
@@ -2238,12 +2519,13 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
 
     func handleDidBecomeActive() {
         // GHOST: throttled foreground tasks and lifecycle observers (GGForegroundTaskScheduler, GGLifecycleHooks)
-        ggApplicationDidBecomeActive()
+        if self.storageStarted { ggApplicationDidBecomeActive() }
         self.isInForegroundValue = true
         self.isInForegroundPromise.set(true)
         self.isActiveValue = true
         self.isActivePromise.set(true)
         self.chatReadHold.didBecomeActive()
+        self.presentVaultAlertIfActive()
 
         self.resetBadge()
         
@@ -2300,9 +2582,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             }
             redactedPayload["aps"] = aps
         }
-        
+
         Logger.shared.log("App \(self.episodeId)", "remoteNotification: \(redactedPayload)")
-        
+
         if let firebaseAuth = redactedPayload["com.google.firebase.auth"] as? String {
             guard let firebaseAuthData = firebaseAuth.data(using: .utf8), let firebaseJson = try? JSONSerialization.jsonObject(with: firebaseAuthData) else {
                 completionHandler(.newData)
@@ -2820,7 +3102,55 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     #endif
     
+    private let barkChatLinkDisposable = MetaDisposable()
+
+    private func openBarkChatLink(_ link: BarkChatLink) {
+        let namespace: PeerId.Namespace
+        switch link.kind {
+        case .user:
+            namespace = Namespaces.Peer.CloudUser
+        case .group:
+            namespace = Namespaces.Peer.CloudGroup
+        case .channel:
+            namespace = Namespaces.Peer.CloudChannel
+        }
+        let peerId = PeerId(namespace: namespace, id: PeerId.Id._internalFromInt64Value(link.peerId))
+        let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: link.messageId)
+        self.barkChatLinkDisposable.set((self.sharedContextPromise.get()
+        |> take(1)
+        |> mapToSignal { shared -> Signal<(AccountRecordId?, [AccountRecordId]), NoError> in
+            shared.sharedContext.activeAccountContexts
+            |> map { primary, accounts, _ in
+                (primary?.account.id, accounts.compactMap { id, context, _ in
+                    context.account.peerId.id._internalGetInt64Value() == link.accountId ? id : nil
+                })
+            }
+            |> filter { !$0.1.isEmpty }
+            |> take(1)
+        }
+        |> deliverOnMainQueue
+        |> timeout(10.0, queue: .mainQueue(), alternate: .complete())
+        |> mapToSignal { primary, matches -> Signal<AccountRecordId, NoError> in
+            if let primary, matches.contains(primary) {
+                return .single(primary)
+            }
+            guard matches.count == 1, let id = matches.first else {
+                return .complete()
+            }
+            return .single(id)
+        }).start(next: { [weak self] accountId in
+            self?.openChatWhenReady(accountId: accountId, peerId: peerId, threadId: link.threadId,
+                messageId: messageId, storyId: nil, alwaysKeepMessageId: true)
+        }))
+    }
+
     private func openUrl(url: URL) {
+        if BarkChatLink.handles(url) {
+            if GGLifecycleHooks.isBarkLinkRoutingEnabled(), let link = BarkChatLink(url) {
+                self.openBarkChatLink(link)
+            }
+            return
+        }
         let _ = (self.sharedContextPromise.get()
         |> take(1)
         |> mapToSignal { sharedApplicationContext -> Signal<(SharedAccountContextImpl, AuthorizedApplicationContext?, UnauthorizedApplicationContext?), NoError> in
@@ -3381,7 +3711,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             UIApplication.shared.registerForRemoteNotifications()
         })
     }
-    
+
     private func registerForNotifications(context: AccountContextImpl, authorize: Bool = true, completion: @escaping (Bool) -> Void = { _ in }) {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         let _ = (context.sharedContext.accountManager.transaction { transaction -> Bool in

@@ -16,7 +16,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-CONFIG="build-system/ghostgram-configuration.json"
+CONFIG="${GG_BUILD_CONFIG:-build-system/ghostgram-configuration.json}"
 [ -f "$CONFIG" ] || { echo "ERROR: $CONFIG is missing — copy ghostgram-configuration.example.json and fill in the keys." >&2; exit 1; }
 
 CODESIGN="${GG_CODESIGN:-build-system/ghostgram-codesigning}"
@@ -45,6 +45,8 @@ apply_patch() {
 }
 # rules_apple's strip action ignores --action_env (see GGXcodeConfig.sh).
 apply_patch build-system/bazel-rules/rules_apple build-system/GGPatches/rules_apple-strip-shell-env.patch
+# The unsigned-device mode packages the app for a separate signing step.
+apply_patch build-system/bazel-rules/rules_apple build-system/GGPatches/rules_apple-unsigned-device-bundle.patch
 # Masks and the virtual camera in calls (W3-2): the frame hook in tgcalls' camera capturer.
 apply_patch submodules/TgVoipWebrtc/tgcalls build-system/GGPatches/tgcalls-call-camera-masks.patch
 

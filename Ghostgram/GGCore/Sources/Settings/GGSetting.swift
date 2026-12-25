@@ -26,6 +26,8 @@ public struct GGSettingFlags: OptionSet {
     public static let extensions = GGSettingFlags(rawValue: 1 << 1)
     /// The menu shows the localized "Restart required" footer after a change.
     public static let requiresRestart = GGSettingFlags(rawValue: 1 << 2)
+    /// Internal bookkeeping still persists and emits its own signal, but cannot affect UI snapshots.
+    static let bookkeeping = GGSettingFlags(rawValue: 1 << 3)
 }
 
 /// What the store needs from any setting, without knowing its value type.

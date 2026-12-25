@@ -14,6 +14,13 @@ private final class AccountEmojiStatusRequestDependencyTag: NetworkRequestDepend
 }
 
 private func _internal_setAccountEmojiStatus(account: Account, apiEmojiStatus: Api.EmojiStatus, emojiStatus: PeerEmojiStatus?, files: [TelegramMediaFile], recentFile: TelegramMediaFile?) -> Signal<Never, SetEmojiStatusError> {
+    if !GGLocalPremiumHooks.hasRealServerPremium(accountPeerId: account.peerId, fallback: false) {
+        for handler in GGLocalPremiumHooks.interceptSetEmojiStatus.handlers {
+            if handler(account, emojiStatus) {
+                return .complete()
+            }
+        }
+    }
     let peerId = account.peerId
     let postbox = account.postbox
     return account.network.request(Api.functions.account.updateEmojiStatus(emojiStatus: apiEmojiStatus), tag: AccountEmojiStatusRequestDependencyTag())

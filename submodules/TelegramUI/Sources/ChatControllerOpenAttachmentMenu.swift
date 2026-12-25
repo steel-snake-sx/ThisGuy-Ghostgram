@@ -1462,15 +1462,23 @@ extension ChatControllerImpl {
             let (accountPeer, limits, premiumLimits) = result
             let isPremium = accountPeer?.isPremium ?? false
 
-            strongSelf.present(legacyICloudFilePicker(theme: strongSelf.presentationData.theme, hasMultiselection: !editingMessage, documentTypes: documentTypes, completion: { [weak self] urls in
+            Logger.shared.log("FileImport", "picker_requested")
+            strongSelf.present(legacyICloudFilePicker(theme: strongSelf.presentationData.theme, mode: .import, hasMultiselection: !editingMessage, documentTypes: documentTypes, completion: { [weak self] urls in
+                Logger.shared.log("FileImport", urls.isEmpty ? "picker_cancelled" : "picker_selected")
                 if let strongSelf = self, !urls.isEmpty {
                     var signals: [Signal<ICloudFileDescription?, NoError>] = []
                     for url in urls {
-                        signals.append(iCloudFileDescription(url))
+                        signals.append(iCloudFileDescription(url, imported: true))
                     }
                     strongSelf.enqueueMediaMessageDisposable.set((combineLatest(signals)
                     |> deliverOnMainQueue).startStrict(next: { results in
                         if let strongSelf = self {
+                            guard results.count == urls.count, !results.contains(where: { $0 == nil }) else {
+                                Logger.shared.log("FileImport", "read_failed")
+                                strongSelf.present(textAlertController(context: strongSelf.context, title: nil, text: strongSelf.presentationData.strings.Login_UnknownError, actions: [TextAlertAction(type: .defaultAction, title: strongSelf.presentationData.strings.Common_OK, action: {})]), in: .window(.root))
+                                return
+                            }
+                            Logger.shared.log("FileImport", "metadata_ready")
                             let replyMessageSubject = strongSelf.presentationInterfaceState.interfaceState.replyMessageSubject
 
                             for item in results {
@@ -1481,7 +1489,7 @@ extension ChatControllerImpl {
                                         })
                                         strongSelf.push(controller)
                                         return
-                                    } else if item.fileSize > Int64(limits.maxUploadFileParts) * 512 * 1024 && !isPremium {
+                                    } else if item.fileSize > Int64(limits.maxUploadFileParts) * 512 * 1024 && !GGLocalPremiumHooks.hasRealServerPremium(accountPeerId: strongSelf.context.account.peerId, fallback: isPremium) {
                                         let context = strongSelf.context
                                         var replaceImpl: ((ViewController) -> Void)?
                                         let controller = PremiumLimitScreen(context: context, subject: .files, count: 2, action: {
@@ -1516,12 +1524,12 @@ extension ChatControllerImpl {
                             }
 
                             var messages: [EnqueueMessage] = []
-                            for item in results {
+                            for (index, item) in results.enumerated() {
                                 if let item = item {
                                     let fileId = Int64.random(in: Int64.min ... Int64.max)
                                     let mimeType = guessMimeTypeByFileExtension((item.fileName as NSString).pathExtension)
                                     var previewRepresentations: [TelegramMediaImageRepresentation] = []
-                                    if mimeType.hasPrefix("image/") || mimeType == "application/pdf" || item.audioMetadata?.hasAudioArtwork == true {
+                                    if !item.urlData.isEmpty && (mimeType.hasPrefix("image/") || mimeType == "application/pdf" || item.audioMetadata?.hasAudioArtwork == true) {
                                         previewRepresentations.append(TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 320, height: 320), resource: ICloudFileResource(urlData: item.urlData, thumbnail: true), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
                                     }
                                     var attributes: [TelegramMediaFileAttribute] = []
@@ -1530,7 +1538,9 @@ extension ChatControllerImpl {
                                         attributes.append(.Audio(isVoice: false, duration: audioMetadata.duration, title: audioMetadata.title, performer: audioMetadata.performer, waveform: nil))
                                     }
 
-                                    let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: fileId), partialReference: nil, resource: ICloudFileResource(urlData: item.urlData, thumbnail: false), previewRepresentations: previewRepresentations, videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: Int64(item.fileSize), attributes: attributes, alternativeRepresentations: [])
+                                    // Only move the private copy when a preview will not read it too.
+                                    let local = LocalFileReferenceMediaResource(localFilePath: urls[index].path, randomId: fileId, isUniquelyReferencedTemporaryFile: previewRepresentations.isEmpty, size: Int64(item.fileSize))
+                                    let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: fileId), partialReference: nil, resource: local, previewRepresentations: previewRepresentations, videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: Int64(item.fileSize), attributes: attributes, alternativeRepresentations: [])
                                     let message: EnqueueMessage = .message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: strongSelf.chatLocation.threadId, replyToMessageId: replyMessageSubject?.subjectModel, replyToStoryId: nil, localGroupingKey: groupingKey, correlationId: nil, bubbleUpEmojiOrStickersets: [])
                                     messages.append(message)
                                 }
@@ -1556,6 +1566,7 @@ extension ChatControllerImpl {
                                         guard let strongSelf = self else {
                                             return
                                         }
+                                        Logger.shared.log("FileImport", "enqueue")
                                         strongSelf.sendMessages(messages, postpone: postpone)
                                     })
                                 }

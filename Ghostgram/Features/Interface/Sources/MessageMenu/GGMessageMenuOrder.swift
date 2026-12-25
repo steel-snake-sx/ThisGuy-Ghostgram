@@ -94,7 +94,9 @@ enum GGMessageMenuOrder {
         GGMessageMenuCatalogItem(id: "gg.deleteForMe", title: { _ in GGStrings.AntiDelete.MessageMenu.deleteForMe }),
         GGMessageMenuCatalogItem(id: "gg.saveToCloud", title: { _ in GGStrings.MessageMenu.Menu.saveToCloud }, visibility: GGMessagesSettings.menuSaveToCloud),
         GGMessageMenuCatalogItem(id: "gg.forwardWithoutAuthor", title: { _ in GGStrings.MessageMenu.Menu.forwardWithoutAuthor }, visibility: GGMessagesSettings.menuForwardWithoutAuthor),
-        GGMessageMenuCatalogItem(id: "gg.restrict", title: { _ in GGStrings.MessageMenu.Menu.restrict }, visibility: GGMessagesSettings.menuShowRestrict)
+        GGMessageMenuCatalogItem(id: "gg.restrict", title: { _ in GGStrings.MessageMenu.Menu.restrict }, visibility: GGMessagesSettings.menuShowRestrict),
+        GGMessageMenuCatalogItem(id: "gg.selectFromAuthor", title: { _ in GGStrings.MessageMenu.Menu.selectFromAuthor }, visibility: GGMessagesSettings.menuSelectFromAuthor),
+        GGMessageMenuCatalogItem(id: "gg.showJson", title: { _ in GGStrings.MessageMenu.Menu.showJson }, visibility: GGMessagesSettings.menuShowJson)
     ]
 
     static func item(_ id: String) -> GGMessageMenuCatalogItem? {

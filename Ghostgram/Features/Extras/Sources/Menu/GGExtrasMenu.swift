@@ -103,6 +103,8 @@ enum GGExtrasMenu {
     // MARK: Медиа › Загрузки и качество
 
     private static func registerMedia() {
+        GGMenuRegistry.register(toggle("extras.videoControlsInFooter", section: GGExtrasMenu.videoSection, order: 300, setting: GGExtrasSettings.videoControlsInFooter, title: { GGStrings.Extras.Menu.videoControlsInFooter }, subtitle: { GGStrings.Extras.Menu.videoControlsInFooterInfo }))
+        GGMenuRegistry.register(toggle("extras.combinedMediaViewer", section: GGExtrasMenu.videoSection, order: 200, setting: GGExtrasSettings.combinedMediaViewer, title: { GGStrings.Extras.Menu.combinedMediaViewer }, subtitle: { GGStrings.Extras.Menu.combinedMediaViewerInfo }))
         GGMenuRegistry.register(toggle("extras.youTubePictureInPicture", section: GGExtrasMenu.videoSection, order: 100, setting: GGExtrasSettings.youTubePictureInPicture, title: { GGStrings.Extras.Menu.youTubePictureInPicture }, subtitle: { GGStrings.Extras.Menu.youTubePictureInPictureInfo }))
         GGMenuRegistry.register(toggle("extras.extraCacheOptions", section: GGExtrasMenu.cacheSection, order: 100, setting: GGExtrasSettings.extraCacheOptions, title: { GGStrings.Extras.Menu.extraCacheOptions }, subtitle: { GGStrings.Extras.Menu.extraCacheOptionsInfo }))
     }

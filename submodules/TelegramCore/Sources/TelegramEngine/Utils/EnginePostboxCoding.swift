@@ -17,6 +17,21 @@ public typealias EngineTempBoxFile = TempBoxFile
 public typealias EngineItemCollectionItemIndex = ItemCollectionItemIndex
 public typealias EngineItemCollectionViewEntryIndex = ItemCollectionViewEntryIndex
 public typealias EngineValueBoxEncryptionParameters = ValueBoxEncryptionParameters
+
+public enum EngineShareDatabase {
+    public static func migrateCopy(at path: String, parameters: EngineValueBoxEncryptionParameters) -> Bool {
+        guard parameters.protectedShare && parameters.forceEncryptionIfNoSet else { return false }
+        switch SqliteValueBox.migrateDatabaseEncryption(basePath: path, encryptionParameters: parameters) {
+        case .alreadyCurrent, .migrated: return true
+        default: return false
+        }
+    }
+
+    public static func isCurrent(at path: String, parameters: EngineValueBoxEncryptionParameters) -> Bool {
+        return parameters.protectedShare && SqliteValueBox.probeDatabaseKeyState(basePath: path, encryptionParameters: parameters) == .current
+    }
+}
+
 public typealias EngineMessageAndThreadId = MessageAndThreadId
 public typealias EnginePeerStoryStats = PeerStoryStats
 public typealias EngineMessageHistoryAnchorIndex = MessageHistoryAnchorIndex

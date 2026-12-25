@@ -8,13 +8,13 @@ import ComponentFlow
 import EdgeEffect
 import GGAppearanceSettings
 
-/// Low Power Mode and Reduce Motion as one signal, from one observer for the whole app. The power
+/// Power, thermal and accessibility changes share one signal for decorative motion. The power
 /// notification is posted on an arbitrary thread: observed with `queue: nil`, forwarded to main.
 enum GGSystemState {
     private static let promise = ValuePromise<Bool>(ignoreRepeated: true)
     private static var observers: [NSObjectProtocol] = []
 
-    /// `true` while decorative motion should stop (Low Power Mode or Reduce Motion).
+    /// `true` while decorative motion should stop.
     static var reducesMotion: Signal<Bool, NoError> {
         if GGSystemState.observers.isEmpty {
             GGSystemState.promise.set(GGSystemState.current)
@@ -23,6 +23,7 @@ enum GGSystemState {
                     GGSystemState.promise.set(GGSystemState.current)
                 }
             }
+            GGSystemState.observers.append(NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: nil, using: update))
             GGSystemState.observers.append(NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: nil, using: update))
             GGSystemState.observers.append(NotificationCenter.default.addObserver(forName: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil, queue: nil, using: update))
         }
@@ -30,7 +31,12 @@ enum GGSystemState {
     }
 
     static var current: Bool {
-        return ProcessInfo.processInfo.isLowPowerModeEnabled || UIAccessibility.isReduceMotionEnabled
+        return ProcessInfo.processInfo.isLowPowerModeEnabled || UIAccessibility.isReduceMotionEnabled || GGSystemState.isHot
+    }
+
+    static var isHot: Bool {
+        let state = ProcessInfo.processInfo.thermalState
+        return state == .serious || state == .critical
     }
 }
 
@@ -45,6 +51,7 @@ enum GGSystemState {
 final class GGLoopingVideoView: UIView {
     private static let liveViews = NSHashTable<GGLoopingVideoView>.weakObjects()
     private static var backgroundObserver: NSObjectProtocol?
+    private static var thermalObserver: NSObjectProtocol?
 
     /// Called from `GGLifecycleHooks.applicationDidBecomeActive`: the clocks stopped for the background
     /// run again, and a layer whose decoder the system tore down there starts over.
@@ -60,6 +67,12 @@ final class GGLoopingVideoView: UIView {
         if GGLoopingVideoView.backgroundObserver != nil {
             return
         }
+        // Profile headers can play even when no chat is observing the snow effect.
+        GGLoopingVideoView.thermalObserver = NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: nil, using: { _ in
+            Queue.mainQueue().async {
+                GGLoopingVideoView.resumeAll()
+            }
+        })
         GGLoopingVideoView.backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil, using: { _ in
             Queue.mainQueue().async {
                 for view in GGLoopingVideoView.liveViews.allObjects {
@@ -138,7 +151,8 @@ final class GGLoopingVideoView: UIView {
     }
 
     private func updatePlayback() {
-        let shouldPlay = self.window != nil && UIApplication.shared.applicationState != .background
+        // Hold the current frame while hot. The paused timebase bounds the decoder's queue.
+        let shouldPlay = self.window != nil && UIApplication.shared.applicationState != .background && !GGSystemState.isHot
         if shouldPlay && self.playableURL != nil {
             if self.feeder == nil || self.displayLayer.status == .failed || self.displayLayer.requiresFlushToResumeDecoding {
                 self.startFeeder()

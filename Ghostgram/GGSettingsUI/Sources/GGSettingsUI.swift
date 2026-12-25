@@ -60,6 +60,7 @@ public final class GGSettingsUIEnvironment {
     /// Telegram's own language screen (`SettingsUI.LocalizationListController`), linked from
     /// «Настройки Ghostgram › Язык»: Ghostgram's language follows Telegram's by default.
     public var makeTelegramLanguageController: ((AccountContext) -> ViewController)?
+    public var configureShareExtension: ((GGMenuContext) -> Void)?
 
     private init() {
     }

@@ -56,6 +56,25 @@ enum GGGhostMenu {
         ))
 
         GGMenuRegistry.register(GGMenuRow(
+            id: "ghostMode.timedSession",
+            section: section,
+            order: 150,
+            title: { GGStrings.GhostMode.Timed.title },
+            subtitle: { GGStrings.GhostMode.Timed.info },
+            icon: .bundle("Chat/Context Menu/Timer"),
+            kind: .action({ context in
+                GhostTimedSession.shared.presentSheet(menuContext: context)
+            }),
+            searchKeywords: { [GGStrings.GhostMode.Timed.keywords] },
+            label: { context in
+                guard let remaining = GhostTimedSession.shared.remainingMinutes(account: context.accountID) else {
+                    return nil
+                }
+                return remaining < 60 ? GGStrings.GhostMode.Timed.minutes(count: remaining) : GGStrings.GhostMode.Timed.hours(count: max(1, remaining / 60))
+            }
+        ))
+
+        GGMenuRegistry.register(GGMenuRow(
             id: "ghostMode.readOnAction",
             section: section,
             order: 300,

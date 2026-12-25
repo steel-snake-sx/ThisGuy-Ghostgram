@@ -22,13 +22,16 @@ public struct GGMessageMenuContext {
     /// `ChatPresentationInterfaceState.copyProtectionEnabled`); a message's own flag is
     /// `Message.isCopyProtected()`.
     public let isCopyProtectionEnabled: Bool
+    /// Enters multi-select mode in the current chat for the provided message ids.
+    public let selectMessages: (([EngineMessage.Id]) -> Void)?
 
-    public init(context: AccountContext, chatLocation: ChatLocation, messages: [Message], presentationData: PresentationData, isCopyProtectionEnabled: Bool = false) {
+    public init(context: AccountContext, chatLocation: ChatLocation, messages: [Message], presentationData: PresentationData, isCopyProtectionEnabled: Bool = false, selectMessages: (([EngineMessage.Id]) -> Void)? = nil) {
         self.context = context
         self.chatLocation = chatLocation
         self.messages = messages
         self.presentationData = presentationData
         self.isCopyProtectionEnabled = isCopyProtectionEnabled
+        self.selectMessages = selectMessages
     }
 }
 

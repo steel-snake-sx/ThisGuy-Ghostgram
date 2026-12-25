@@ -50,6 +50,7 @@ class BazelCommandLine:
         self.show_actions = False
         self.enable_sandbox = False
         self.disable_provisioning_profiles = False
+        self.unsigned_device_ipa = False
         self.profile_swift = False
         self.embed_watch_app = False
         self.watch_api_id = None
@@ -309,6 +310,8 @@ class BazelCommandLine:
 
         if self.disable_provisioning_profiles:
             combined_arguments += ['--//Telegram:disableProvisioningProfiles']
+        if self.unsigned_device_ipa:
+            combined_arguments += ['--features=disable_legacy_signing']
 
         combined_arguments += self.common_args
         combined_arguments += self.common_build_args
@@ -491,13 +494,20 @@ def resolve_configuration(base_path, bazel_command_line: BazelCommandLine, argum
         shutil.rmtree(provisioning_path)
     os.makedirs(provisioning_path, exist_ok=True)
 
-    codesigning_data = resolve_codesigning(
-        arguments=arguments,
-        base_path=base_path,
-        build_configuration=build_configuration,
-        provisioning_profiles_path=provisioning_path,
-        additional_codesigning_output_path=additional_codesigning_output_path
-    )
+    if getattr(arguments, 'unsignedDeviceIPA', False):
+        # Keep the production APNs request in generated build inputs. The
+        # eventual signer still needs a profile that grants the entitlements.
+        codesigning_data = ResolvedCodesigningData(
+            aps_environment='production', use_xcode_managed_codesigning=False
+        )
+    else:
+        codesigning_data = resolve_codesigning(
+            arguments=arguments,
+            base_path=base_path,
+            build_configuration=build_configuration,
+            provisioning_profiles_path=provisioning_path,
+            additional_codesigning_output_path=additional_codesigning_output_path
+        )
     if codesigning_data.aps_environment is None:
         print('Could not find a valid aps-environment entitlement in the provided provisioning profiles')
         sys.exit(1)
@@ -623,6 +633,9 @@ def resolve_watch_provisioning_profile(arguments, base_path):
 
 
 def build(bazel, arguments):
+    if arguments.unsignedDeviceIPA and (arguments.configuration != 'release_arm64' or arguments.embedWatchApp):
+        sys.exit('--unsignedDeviceIPA requires release_arm64 without an embedded Watch app.')
+
     if PostboxImportCheck.run(os.getcwd()) != 0:
         sys.exit(1)
     if QuickJSImportCheck.run(os.getcwd()) != 0:
@@ -651,6 +664,10 @@ def build(bazel, arguments):
     )
 
     bazel_command_line.set_configuration(arguments.configuration)
+    if arguments.unsignedDeviceIPA or arguments.configuration in ('debug_sim_arm64', 'release_sim_arm64'):
+        # Simulator builds and packages for later signing do not embed profiles.
+        bazel_command_line.set_disable_provisioning_profiles()
+    bazel_command_line.unsigned_device_ipa = arguments.unsignedDeviceIPA
     if arguments.embedWatchApp:
         if arguments.configuration in ('debug_arm64', 'release_arm64'):
             if arguments.watchApiId is None or arguments.watchApiHash is None:
@@ -864,7 +881,7 @@ def add_vm_lock_arguments(current_parser):
     )
 
 
-def add_codesigning_common_arguments(current_parser: argparse.ArgumentParser):
+def add_codesigning_common_arguments(current_parser: argparse.ArgumentParser, allow_unsigned_device_ipa=False):
     configuration_group = current_parser.add_mutually_exclusive_group(required=True)
     configuration_group.add_argument(
         '--configurationPath',
@@ -898,6 +915,12 @@ def add_codesigning_common_arguments(current_parser: argparse.ArgumentParser):
             Let Xcode manage your certificates and provisioning profiles.
             ''',
     )
+    if allow_unsigned_device_ipa:
+        codesigning_group.add_argument(
+            '--unsignedDeviceIPA',
+            action='store_true',
+            help='Build a profile-free release_arm64 IPA for later signing.'
+        )
 
     current_parser.add_argument(
         '--gitCodesigningType',
@@ -1093,7 +1116,7 @@ if __name__ == '__main__':
         help='Build number.',
         metavar='number'
     )
-    add_project_and_build_common_arguments(buildParser)
+    add_codesigning_common_arguments(buildParser, allow_unsigned_device_ipa=True)
     buildParser.add_argument(
         '--configuration',
         choices=[

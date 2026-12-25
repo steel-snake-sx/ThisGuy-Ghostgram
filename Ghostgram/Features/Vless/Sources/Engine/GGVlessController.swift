@@ -53,6 +53,8 @@ public final class GGVlessController {
     // Queue state.
     private var core: GGXrayCore?
     private var running: (server: GGVlessServer, endpoint: GGVlessTunnelEndpoint)?
+    // A restart may reuse the same loopback port and credentials.
+    private var tunnelGeneration: UInt64 = 0
     private var restartTimes: [Double] = []
     private var pathMonitor: NWPathMonitor?
     private var pathCheck: Disposable?
@@ -74,6 +76,7 @@ public final class GGVlessController {
     private let pingsPromise = ValuePromise<[String: Int]>([:], ignoreRepeated: true)
     private var pings: [String: Int] = [:]
     private let pingDisposable = MetaDisposable()
+    private var pingGeneration: UInt64 = 0
 
     private init() {
     }
@@ -226,6 +229,7 @@ public final class GGVlessController {
         if !(1024 ... 65535).contains(port) {
             port = GGVlessController.randomPort()
         }
+        self.tunnelGeneration &+= 1
         core.stop()
         self.running = nil
         for attempt in 0 ..< 4 {
@@ -261,6 +265,7 @@ public final class GGVlessController {
 
     private func stopCore() {
         assert(self.queue.isCurrent())
+        self.tunnelGeneration &+= 1
         if let core = self.core, core.isRunning {
             core.stop()
         }
@@ -349,11 +354,14 @@ public final class GGVlessController {
             }
             let monitor = NWPathMonitor()
             self.pathMonitorSeenFirst = false
-            monitor.pathUpdateHandler = { [weak self] _ in
+            monitor.pathUpdateHandler = { [weak self, weak monitor] _ in
                 guard let self else {
                     return
                 }
                 self.queue.async {
+                    guard let monitor, monitor === self.pathMonitor else {
+                        return
+                    }
                     if !self.pathMonitorSeenFirst {
                         self.pathMonitorSeenFirst = true
                         return
@@ -378,20 +386,20 @@ public final class GGVlessController {
 
     /// Checks the tunnel end to end; restarts the core once when it is dead (within the budget).
     func checkTunnel(allowRestart: Bool) -> Signal<Never, NoError> {
-        return Signal<GGVlessTunnelEndpoint?, NoError> { subscriber in
-            subscriber.putNext(self.running?.endpoint)
+        return Signal<(GGVlessTunnelEndpoint?, UInt64), NoError> { subscriber in
+            subscriber.putNext((self.running?.endpoint, self.tunnelGeneration))
             subscriber.putCompletion()
             return EmptyDisposable
         }
         |> runOn(self.queue)
-        |> mapToSignal { endpoint -> Signal<Never, NoError> in
+        |> mapToSignal { endpoint, generation -> Signal<Never, NoError> in
             guard let endpoint else {
                 return .complete()
             }
             return GGVlessTunnelProbe.check(endpoint)
             |> deliverOn(self.queue)
             |> mapToSignal { reachable -> Signal<Never, NoError> in
-                guard let running = self.running else {
+                guard self.tunnelGeneration == generation, let running = self.running else {
                     return .complete()
                 }
                 if reachable {
@@ -659,6 +667,8 @@ public final class GGVlessController {
         if servers.isEmpty {
             return
         }
+        self.pingGeneration &+= 1
+        let generation = self.pingGeneration
         self.pings = [:]
         self.pingsPromise.set([:])
         let queue = Queue(name: "org.ghostgram.vless.pings")
@@ -673,6 +683,9 @@ public final class GGVlessController {
             let batch = pending
             pending = [:]
             Queue.mainQueue().async {
+                guard self.pingGeneration == generation else {
+                    return
+                }
                 for (id, value) in batch {
                     self.pings[id] = value
                 }
@@ -684,8 +697,11 @@ public final class GGVlessController {
                 let server = servers[index]
                 index += 1
                 inFlight += 1
-                disposable.add((GGVlessPing.measure(host: server.address, port: server.port)
+                let request = MetaDisposable()
+                disposable.add(request)
+                request.set((GGVlessPing.measure(host: server.address, port: server.port)
                 |> deliverOn(queue)).start(next: { value in
+                    disposable.remove(request)
                     inFlight -= 1
                     pending[server.id] = value ?? -1
                     if !flushScheduled {

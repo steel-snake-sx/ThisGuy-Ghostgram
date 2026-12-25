@@ -9,6 +9,8 @@ import TelegramCore
 @objc(ShareRootController)
 class ShareRootController: UIViewController {
     private var impl: ShareRootControllerImpl?
+    private var didShowStartupFailure = false
+    private var setupMessage: String?
     
     override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
         super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
@@ -24,8 +26,8 @@ class ShareRootController: UIViewController {
         super.loadView()
         
         if self.impl == nil {
-            let appBundleIdentifier = Bundle.main.bundleIdentifier!
-            guard let lastDotRange = appBundleIdentifier.range(of: ".", options: [.backwards]) else {
+            guard let appBundleIdentifier = Bundle.main.bundleIdentifier,
+                  let lastDotRange = appBundleIdentifier.range(of: ".", options: [.backwards]) else {
                 return
             }
             
@@ -36,21 +38,45 @@ class ShareRootController: UIViewController {
             let languagesCategory = "ios"
             
             let appGroupName = "group.\(baseAppBundleId)"
-            try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .appExtension))
-            let maybeAppGroupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
-            
-            guard let appGroupUrl = maybeAppGroupUrl else {
+            guard let appGroupUrl = ThisGuyShareStore.extensionRoot(baseId: baseAppBundleId) else {
+                self.setupMessage = "После обновления сначала открой Ghostgram, затем повтори отправку. Файл не отправлен."
+                return
+            }
+            do {
+                try PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .appExtension))
+            } catch {
                 return
             }
             
+            let effectiveApiId = BuildConfig.effectiveApiId(forSharedContainerPath: appGroupUrl.path, fallback: 0)
+            guard effectiveApiId > 0 else {
+                self.setupMessage = "Open Ghostgram and configure Telegram API before sharing. Nothing has been sent."
+                return
+            }
             let rootPath = appGroupUrl.path + "/telegram-data"
             
-            let deviceSpecificEncryptionParameters = BuildConfig.deviceSpecificEncryptionParameters(rootPath, baseAppBundleId: baseAppBundleId)
-            let encryptionParameters: (Data, Data) = (deviceSpecificEncryptionParameters.key, deviceSpecificEncryptionParameters.salt)
+            // Only the app creates a database. Never regenerate a key on a
+            // locked device or while a storage change is in progress.
+            let keyData: Data
+            let protectedShare: Bool
+            do {
+                switch try ThisGuyShareVault.openShare(target: appGroupUrl) {
+                case let .challenge(code):
+                    self.setupMessage = "Код сопряжения\n\n\(code)\n\nСверь все четыре блока в Ghostgram → Настройки Ghostgram → Поделиться из других приложений. Этот файл не отправлен."
+                    return
+                case let .unlocked(data, secure):
+                    keyData = data
+                    protectedShare = secure
+                }
+            } catch {
+                self.setupMessage = "Не удалось открыть хранилище. Если после обновления связь потеряна, открой Настройки Ghostgram → Поделиться из других приложений → Восстановить связь с расширением и сверь новый код. Файл не отправлен."
+                return
+            }
+            let encryptionParameters: (Data, Data) = (keyData.subdata(in: 0 ..< 32), keyData.subdata(in: 32 ..< 48))
             
             let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "unknown"
             
-            self.impl = ShareRootControllerImpl(initializationData: ShareRootControllerInitializationData(appBundleId: baseAppBundleId, appBuildType: buildConfig.isAppStoreBuild ? .public : .internal, appGroupPath: appGroupUrl.path, apiId: buildConfig.apiId, apiHash: buildConfig.apiHash, languagesCategory: languagesCategory, encryptionParameters: encryptionParameters, appVersion: appVersion, bundleData: buildConfig.bundleData(withAppToken: nil, tokenType: nil, tokenEnvironment: nil, signatureDict: nil), useBetaFeatures: !buildConfig.isAppStoreBuild, makeTempContext: { accountManager, appLockContext, applicationBindings, InitialPresentationDataAndSettings, networkArguments in
+            var initialization = ShareRootControllerInitializationData(appBundleId: baseAppBundleId, appBuildType: buildConfig.isAppStoreBuild ? .public : .internal, appGroupPath: appGroupUrl.path, apiId: effectiveApiId, apiHash: buildConfig.apiHash, languagesCategory: languagesCategory, encryptionParameters: encryptionParameters, appVersion: appVersion, bundleData: buildConfig.bundleData(withAppToken: nil, tokenType: nil, tokenEnvironment: nil, signatureDict: nil), useBetaFeatures: !buildConfig.isAppStoreBuild, makeTempContext: { accountManager, appLockContext, applicationBindings, InitialPresentationDataAndSettings, networkArguments in
                 return makeTempContext(
                     sharedContainerPath: appGroupUrl.path,
                     rootPath: rootPath,
@@ -58,16 +84,19 @@ class ShareRootController: UIViewController {
                     accountManager: accountManager,
                     appLockContext: appLockContext,
                     encryptionParameters: EngineValueBoxEncryptionParameters(
-                        forceEncryptionIfNoSet: false,
+                        forceEncryptionIfNoSet: protectedShare,
                         key: EngineValueBoxEncryptionParameters.Key(data: encryptionParameters.0)!,
-                        salt: EngineValueBoxEncryptionParameters.Salt(data: encryptionParameters.1)!
+                        salt: EngineValueBoxEncryptionParameters.Salt(data: encryptionParameters.1)!,
+                        protectedShare: protectedShare
                     ),
                     applicationBindings: applicationBindings,
                     initialPresentationDataAndSettings: InitialPresentationDataAndSettings,
                     networkArguments: networkArguments,
                     buildConfig: buildConfig
                 )
-            }), getExtensionContext: { [weak self] in
+            })
+            initialization.protectedShare = protectedShare
+            self.impl = ShareRootControllerImpl(initializationData: initialization, getExtensionContext: { [weak self] in
                 return self?.extensionContext
             })
             
@@ -85,6 +114,17 @@ class ShareRootController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         self.impl?.viewWillAppear()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard self.impl == nil, !self.didShowStartupFailure, let context = self.extensionContext else { return }
+        self.didShowStartupFailure = true
+        let alert = UIAlertController(title: "Ghostgram", message: self.setupMessage ?? "Открой Ghostgram → Ещё → Настройки Ghostgram → Поделиться из других приложений.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default, handler: { _ in
+            context.cancelRequest(withError: NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError))
+        }))
+        self.present(alert, animated: true)
     }
     
     override func viewWillDisappear(_ animated: Bool) {

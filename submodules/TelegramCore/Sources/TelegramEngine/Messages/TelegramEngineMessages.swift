@@ -451,6 +451,17 @@ public extension TelegramEngine {
             return _internal_markAllChatsAsRead(postbox: self.account.postbox, network: self.account.network, stateManager: self.account.stateManager)
         }
 
+        /// A local, hole-clipped window for one tagged gallery index.
+        public func galleryHistoryWindow(location: EngineChatLocationInput, anchor: EngineMessage.Index, namespaces: EngineMessageIdNamespaces, tag: EngineHistoryViewInputTag) -> Signal<EngineRawMessageHistoryView, NoError> {
+            return self.account.postbox.aroundMessageHistoryViewForLocation(
+                location, anchor: .index(anchor), ignoreMessagesInTimestampRange: nil,
+                ignoreMessageIds: Set(), count: 50, clipHoles: true, fixedCombinedReadStates: nil,
+                topTaggedMessageIdNamespaces: [], tag: tag, appendMessagesFromTheSameGroup: false,
+                namespaces: namespaces, orderStatistics: []
+            )
+            |> map { view, _, _ in view }
+        }
+
         public func getMessagesLoadIfNecessary(_ messageIds: [MessageId], strategy: GetMessagesStrategy = .cloud(skipLocal: false)) -> Signal<GetMessagesResult, GetMessagesError> {
             return _internal_getMessagesLoadIfNecessary(messageIds, postbox: self.account.postbox, network: self.account.network, accountPeerId: self.account.peerId, strategy: strategy)
         }

@@ -201,19 +201,7 @@ public final class SharedNotificationManager {
         self.notifications.removeAll()
         
         for (account, isCurrent, payload) in decryptedNotifications {
-            var redactedPayload = payload
-            if var aps = redactedPayload["aps"] as? [AnyHashable: Any] {
-                if Logger.shared.redactSensitiveData {
-                    if aps["alert"] != nil {
-                        aps["alert"] = "[[redacted]]"
-                    }
-                    if aps["body"] != nil {
-                        aps["body"] = "[[redacted]]"
-                    }
-                }
-                redactedPayload["aps"] = aps
-            }
-            Logger.shared.log("Apns \(self.episodeId)", "\(redactedPayload)")
+            Logger.shared.log("Apns \(self.episodeId)", "Processing notification")
             
             let aps = payload["aps"] as? [AnyHashable: Any]
             
@@ -371,7 +359,7 @@ public final class SharedNotificationManager {
             }
             
             if isForcedLogOut {
-                self.clearNotificationsManager?.clearAll()
+                self.clearNotificationsManager?.clearAll(account: account.id.int64)
                 
                 if let accountManager = self.accountManager {
                     let _ = logoutFromAccount(id: account.id, accountManager: accountManager, alreadyLoggedOutRemotely: true).startStandalone()
@@ -391,15 +379,13 @@ public final class SharedNotificationManager {
             }
             
             if let readMessageId = readMessageId {
-                self.clearNotificationsManager?.append(readMessageId)
+                self.clearNotificationsManager?.append(readMessageId, account: account.id.int64)
             }
             
             for messageId in messagesDeleted {
-                self.clearNotificationsManager?.append(messageId)
+                self.clearNotificationsManager?.append(messageId, account: account.id.int64, exact: true)
             }
             
-            if !messagesDeleted.isEmpty {
-            }
             
             if readMessageId != nil || !messagesDeleted.isEmpty {
                 self.clearNotificationsManager?.commitNow()

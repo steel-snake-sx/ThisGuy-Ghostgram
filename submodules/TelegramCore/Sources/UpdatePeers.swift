@@ -143,7 +143,8 @@ func updatePeers(transaction: Transaction, accountPeerId: PeerId, peers: Accumul
     var parsedPeers: [Peer] = []
     for (_, user) in peers.users {
         if let telegramUser = TelegramUser.merge(transaction.getPeer(user.peerId) as? TelegramUser, rhs: user) {
-            parsedPeers.append(telegramUser)
+            let projectedUser = telegramUser.id == accountPeerId ? GGLocalPremiumHooks.applyAccountUserProjection(telegramUser, accountPeerId: accountPeerId) : telegramUser
+            parsedPeers.append(projectedUser)
             switch user {
             case let .user(userData):
                 let (flags, flags2, storiesMaxId) = (userData.flags, userData.flags2, userData.storiesMaxId)

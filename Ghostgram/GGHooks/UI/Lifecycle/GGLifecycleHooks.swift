@@ -22,6 +22,9 @@ public enum GGLifecycleHooks {
     /// `true` = handled. Main thread.
     public static let openURL = GGHookPoint<(URL, AccountContext, NavigationController) -> Bool>("lifecycle.openURL")
 
+    /// Optional policy provider controlling whether `thisguy://` Bark deep links are routed.
+    public static var isBarkLinkRoutingEnabled: () -> Bool = { true }
+
     public static func handleURL(_ url: URL, context: AccountContext, navigationController: NavigationController) -> Bool {
         for handler in GGLifecycleHooks.openURL.handlers {
             if handler(url, context, navigationController) {

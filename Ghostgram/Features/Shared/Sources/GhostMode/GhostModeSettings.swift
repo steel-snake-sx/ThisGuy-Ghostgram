@@ -208,6 +208,8 @@ public enum GGGhostSettings {
 
     public static let alwaysOnline = GGAccountSetting<Bool>("alwaysOnline.isEnabled", default: false)
     public static let hideBlockedMessages = GGAccountSetting<Bool>("ghostMode.hideBlockedMessages", default: false)
+    /// Timed Ghost Mode session expiration timestamp (Unix seconds, 0 = inactive).
+    public static let timedUntil = GGAccountSetting<Double>("ghostMode.timedUntil.v2", default: 0.0, flags: [.noExport])
 
     public static let sendDelayEnabled = GGAccountSetting<Bool>("sendDelay.isEnabled", default: false, flags: [.extensions])
     /// One delay for every message (since 2026-10-27; replaced the text and media delays), seconds,
@@ -242,6 +244,7 @@ public enum GGGhostSettings {
         let _ = GGGhostSettings.peekRestore
         let _ = GGGhostSettings.alwaysOnline
         let _ = GGGhostSettings.hideBlockedMessages
+        let _ = GGGhostSettings.timedUntil
         let _ = GGGhostSettings.sendDelayEnabled
         let _ = GGGhostSettings.sendDelaySeconds
         let _ = GGGhostSettings.confirmCalls

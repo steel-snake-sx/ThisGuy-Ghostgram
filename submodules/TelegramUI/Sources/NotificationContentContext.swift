@@ -118,7 +118,7 @@ public final class NotificationViewControllerImpl {
                 return nil
             }, displayNotification: { _ in
                 
-            }, applicationInForeground: .single(false), applicationIsActive: .single(false), clearMessageNotifications: { _ in
+            }, applicationInForeground: .single(false), applicationIsActive: .single(false), clearMessageNotifications: { _, _ in
             }, pushIdleTimerExtension: {
                 return EmptyDisposable
             }, openSettings: {}, openAppStorePage: {}, openSubscriptions: {}, registerForNotifications: { _ in }, requestSiriAuthorization: { _ in }, siriAuthorization: { return .notDetermined }, getWindowHost: {

@@ -121,24 +121,28 @@ private func audioArtworkData(from asset: AVURLAsset) -> Data? {
     return nil
 }
 
-private func descriptionWithUrl(_ url: URL) -> ICloudFileDescription? {
+// A UIDocumentPicker import is a private copy. Open-in-place URLs still need
+// their security scope and coordinated access. Never move an external original.
+private func isPickerCopy(_ url: URL) -> Bool {
+    guard url.isFileURL else { return false }
+    let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+    let temp = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().standardizedFileURL.path
+    let inbox = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Documents/Inbox").resolvingSymlinksInPath().standardizedFileURL.path
+    return path.hasPrefix(temp + "/") || path.hasPrefix(inbox + "/")
+}
+
+private func descriptionWithUrl(_ url: URL, imported: Bool) -> ICloudFileDescription? {
     if #available(iOSApplicationExtension 9.0, iOS 9.0, *) {
-        guard url.startAccessingSecurityScopedResource() else {
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+              values.isRegularFile == true, let fileSize = values.fileSize, fileSize > 0 else {
             return nil
         }
-        
-        guard let urlData = try? url.bookmarkData(options: URL.BookmarkCreationOptions.suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil) else {
-            return nil
-        }
-        
-        guard let values = try? url.resourceValues(forKeys: Set([.fileSizeKey])), let fileSize = values.fileSize else {
-            return nil
-        }
-        
-        guard let fileName = (url.lastPathComponent as NSString).removingPercentEncoding else {
-            return nil
-        }
-        
+        let bookmark = try? url.bookmarkData(options: URL.BookmarkCreationOptions.suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
+        guard imported || bookmark != nil else { return nil }
+        // lastPathComponent is already decoded. A literal percent is valid.
+        let fileName = url.lastPathComponent
+        guard !fileName.isEmpty else { return nil }
+
         var audioMetadata: ICloudFileDescription.AudioMetadata?
         let fileExtension = url.pathExtension.lowercased()
         var hasAudioArtwork = false
@@ -154,7 +158,7 @@ private func descriptionWithUrl(_ url: URL) -> ICloudFileDescription? {
             let title = AVMetadataItem.metadataItems(from: asset.commonMetadata, withKey: AVMetadataKey.commonKeyTitle, keySpace: AVMetadataKeySpace.common).first?.stringValue
             let performer = AVMetadataItem.metadataItems(from: asset.commonMetadata, withKey: AVMetadataKey.commonKeyArtist, keySpace: AVMetadataKeySpace.common).first?.stringValue
             let duration = CMTimeGetSeconds(asset.duration)
-            if duration > 0 {
+            if duration.isFinite && duration > 0 && duration < Double(Int.max) {
                 audioMetadata = ICloudFileDescription.AudioMetadata(title: title, performer: performer, duration: Int(duration), hasAudioArtwork: hasAudioArtwork)
             }
         } else if fileExtension == "flac", let asset = audioAsset {
@@ -173,19 +177,17 @@ private func descriptionWithUrl(_ url: URL) -> ICloudFileDescription? {
                 }
             }
             let duration = CMTimeGetSeconds(asset.duration)
-            if duration > 0 {
+            if duration.isFinite && duration > 0 && duration < Double(Int.max) {
                 audioMetadata = ICloudFileDescription.AudioMetadata(title: title, performer: performer, duration: Int(duration), hasAudioArtwork: hasAudioArtwork)
             }
         }
         
         let result = ICloudFileDescription(
-            urlData: urlData.base64EncodedString(),
+            urlData: bookmark?.base64EncodedString() ?? "",
             fileName: fileName,
             fileSize: fileSize,
             audioMetadata: audioMetadata
         )
-        
-        url.stopAccessingSecurityScopedResource()
         
         return result
     } else {
@@ -193,63 +195,47 @@ private func descriptionWithUrl(_ url: URL) -> ICloudFileDescription? {
     }
 }
 
-public func iCloudFileDescription(_ url: URL) -> Signal<ICloudFileDescription?, NoError> {
-    return Signal { subscriber in
-        var isRemote = false
-        var isCurrent = true
-        
-        if let values = try? url.resourceValues(forKeys: Set([URLResourceKey.ubiquitousItemDownloadingStatusKey])), let status = values.ubiquitousItemDownloadingStatus {
-            isRemote = true
-            if status != URLUbiquitousItemDownloadingStatus.current {
-                isCurrent = false
-            }
-        }
-        
-        if !isRemote || isCurrent {
-            subscriber.putNext(descriptionWithUrl(url))
+private let documentReadQueue = Queue(name: "org.ghostgram.documentRead", qos: .userInitiated)
+
+public func iCloudFileDescription(_ url: URL, imported: Bool = false) -> Signal<ICloudFileDescription?, NoError> {
+    let source = Signal<ICloudFileDescription?, NoError> { subscriber in
+        if imported {
+            let item = isPickerCopy(url) && FileManager.default.isReadableFile(atPath: url.path) ? descriptionWithUrl(url, imported: true) : nil
+            subscriber.putNext(item)
             subscriber.putCompletion()
             return EmptyDisposable
-        } else {
-            final class WrappedQuery {
-                let query = NSMetadataQuery()
-            }
-            
-            let query = WrappedQuery()
-            query.query.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope, NSMetadataQueryAccessibleUbiquitousExternalDocumentsScope]
-            query.query.predicate = NSPredicate(format: "%K.lastPathComponent == %@", NSMetadataItemFSNameKey, url.lastPathComponent)
-            query.query.valueListAttributes = [NSMetadataItemFSSizeKey]
-            
-            let observer = NotificationCenter.default.addObserver(forName: NSNotification.Name.NSMetadataQueryDidFinishGathering, object: query, queue: OperationQueue.main, using: { notification in
-                query.query.disableUpdates()
-                
-                guard let metadataItem = query.query.results.first as? NSMetadataItem else {
-                    query.query.enableUpdates()
-                    return
-                }
-                
-                query.query.stop()
-                
-                guard let fileSize = metadataItem.value(forAttribute: NSMetadataItemFSSizeKey) as? NSNumber, fileSize != 0 else {
-                    subscriber.putNext(nil)
-                    subscriber.putCompletion()
-                    return
-                }
-                
-                subscriber.putNext(descriptionWithUrl(url))
-                subscriber.putCompletion()
-            })
-            
-            query.query.start()
-            
-            return ActionDisposable {
-                Queue.mainQueue().async {
-                    query.query.stop()
-                    NotificationCenter.default.removeObserver(observer)
-                }
-            }
         }
+
+        guard url.startAccessingSecurityScopedResource() else {
+            subscriber.putNext(nil)
+            subscriber.putCompletion()
+            return EmptyDisposable
+        }
+        // Coordinate the exact URL instead of waiting for a metadata query
+        // matching only the filename. A cancelled read must also release access.
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        let intent = NSFileAccessIntent.readingIntent(with: url, options: [.withoutChanges])
+        coordinator.coordinate(with: [intent], queue: documentAccessQueue, byAccessor: { error in
+            defer { url.stopAccessingSecurityScopedResource() }
+            let item = error == nil ? descriptionWithUrl(intent.url, imported: false) : nil
+            subscriber.putNext(item)
+            subscriber.putCompletion()
+        })
+        return ActionDisposable { coordinator.cancel() }
     }
+    return source
+    |> runOn(documentReadQueue)
+    |> timeout(120.0, queue: .mainQueue(), alternate: .single(nil))
+    |> take(1)
 }
+
+private let documentAccessQueue: OperationQueue = {
+    let queue = OperationQueue()
+    queue.name = "org.ghostgram.documentAccess"
+    queue.maxConcurrentOperationCount = 2
+    queue.qualityOfService = .userInitiated
+    return queue
+}()
 
 private final class ICloudFileResourceCopyItem: EngineRawMediaResourceDataFetchCopyLocalItem {
     private let url: URL
@@ -278,16 +264,21 @@ public func fetchICloudFileResource(resource: ICloudFileResource) -> Signal<Engi
         subscriber.putNext(.reset)
         
         guard let urlData = Data(base64Encoded: resource.urlData) else {
-            subscriber.putCompletion()
+            subscriber.putError(.generic)
             return EmptyDisposable
         }
         
         var bookmarkDataIsStale = false
         guard let url = try? URL(resolvingBookmarkData: urlData, bookmarkDataIsStale: &bookmarkDataIsStale) else {
-            subscriber.putCompletion()
+            subscriber.putError(.generic)
             return EmptyDisposable
         }
         
+        let scoped = url.startAccessingSecurityScopedResource()
+        guard scoped || (resource.thumbnail && isPickerCopy(url)) else {
+            subscriber.putError(.generic)
+            return EmptyDisposable
+        }
         var isRemote = false
         var isCurrent = true
         
@@ -298,13 +289,10 @@ public func fetchICloudFileResource(resource: ICloudFileResource) -> Signal<Engi
             }
         }
         
-        guard url.startAccessingSecurityScopedResource() else {
-            subscriber.putCompletion()
-            return EmptyDisposable
-        }
         
         let complete = {
             if resource.thumbnail {
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 let tempFile = EngineTempBox.shared.tempFile(fileName: "thumb.jpg")
                 var data = Data()
                 let fileExtension = url.pathExtension.lowercased()
@@ -329,19 +317,18 @@ public func fetchICloudFileResource(resource: ICloudFileResource) -> Signal<Engi
         }
         
         if !isRemote || isCurrent {
-            //url.stopAccessingSecurityScopedResource()
             complete()
             return EmptyDisposable
         }
         
         let fileCoordinator = NSFileCoordinator(filePresenter: nil)
         let fileAccessIntent = NSFileAccessIntent.readingIntent(with: url, options: [.withoutChanges])
-        fileCoordinator.coordinate(with: [fileAccessIntent], queue: OperationQueue.main, byAccessor: { error in
+        fileCoordinator.coordinate(with: [fileAccessIntent], queue: documentAccessQueue, byAccessor: { error in
             if error == nil {
-                //url.stopAccessingSecurityScopedResource()
                 complete()
             } else {
-                subscriber.putCompletion()
+                if scoped { url.stopAccessingSecurityScopedResource() }
+                subscriber.putError(.generic)
             }
         })
         

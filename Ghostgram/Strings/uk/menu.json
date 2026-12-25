@@ -180,7 +180,7 @@
   "menu.tab.privacy.sendDelay": "Відкладене надсилання",
   "menu.tab.privacy.sendDelayInfo": "Пауза перед надсиланням тексту й медіа",
   "menu.tab.privacy.spoofing": "Візуальні заміни",
-  "menu.tab.privacy.spoofingInfo": "Номер і профіль",
+  "menu.tab.privacy.spoofingInfo": "Пристрій, геолокація, номер і профіль",
   "menu.tab.security.accounts": "Акаунти",
   "menu.tab.security.accountsInfo": "Кнопка акаунтів у «Чатах», налаштування за акаунтами",
   "menu.tab.security.chatProtection": "Захист чатів",

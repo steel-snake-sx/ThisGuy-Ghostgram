@@ -216,6 +216,10 @@ final class AccountManagerMetadataTable<Attribute: AccountRecordAttribute>: Tabl
         self.valueBox.set(self.table, key: self.key(.mediaEncryptionKey), value: buffer)
     }
 
+    func removeMediaEncryptionKey() {
+        self.valueBox.remove(self.table, key: self.key(.mediaEncryptionKey), secure: true)
+    }
+
     func getVersion() -> Int32? {
         if let value = self.valueBox.get(self.table, key: self.key(.version)) {
             var id: Int32 = 0
